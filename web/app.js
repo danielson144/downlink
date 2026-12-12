@@ -1,0 +1,280 @@
+'use strict'
+const $ = id => document.getElementById(id)
+const paths = {
+  down:'M12 3v13m-6-6 6 6 6-6M3 21h18',
+  up:'M12 17V4m-6 6 6-6 6 6M3 21h18',
+  history:'M4 5v5h5M4 10a9 9 0 1 1 1 7m7-10v6l4 2',
+  settings:'M3 7h5m4 0h9M3 17h11m4 0h3M8 4h4v6H8zM14 14h4v6h-4z',
+  plus:'M12 3v18M3 12h18',
+  disk:'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0'
+}
+document.querySelectorAll('i').forEach(el => {
+  el.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[el.dataset.icon]+'"/></svg>'
+})
+const esc = x => String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+function bytes(n) {
+  if(n == null || n < 0) return '—'
+  const k=Math.min(4,Math.floor(Math.log(Math.max(n,1))/Math.log(1024)))
+  return +(n/1024**k).toFixed(k?2:0)+' '+['B','KB','MB','GB','TB'][k]
+}
+const duration = n => n==null?'—':n<60?n+'s':n<3600?Math.floor(n/60)+'m '+n%60+'s':Math.floor(n/3600)+'h '+Math.floor(n%3600/60)+'m'
+const percent = p => Math.floor(100*p)+'%'
+const bar = p => '<progress max="1" value="'+Number(p)+'"></progress>'
+const line = (a,b) => '<div class="line"><span>'+esc(a)+'</span><span>'+esc(b)+'</span></div>'
+let key=localStorage.keyToken || sessionStorage.keyToken, write=false, page='Transfers', filter='All'
+let items=[], volumes=[], historyRows=[], online=false, selected=location.hash.slice(1), tab='Overview'
+let currentFile, previewVersion=0, fileRows=[], sample=[], connected=false
+function warn(msg='') {
+  $('notice').hidden=!msg
+  $('notice').textContent=msg
+}
+async function api(path,body,stream=false) {
+  const res=await fetch('/api/v1/'+path,{headers:{Authorization:'Bearer '+key},method:body?'POST':'GET',body})
+  if(res.status===401 && connected) logout()
+  if(stream && res.ok) return res.body.pipeThrough(new TextDecoderStream()).getReader()
+  const data=await res.json()
+  if(!res.ok) throw Error(typeof data.detail==='string'?data.detail:'Check the request fields.')
+  return data
+}
+function logout(){
+  delete localStorage.keyToken
+  delete sessionStorage.keyToken
+  location.replace('/')
+  location.reload()
+}
+$('logout').onclick=logout
+$('unlock').onsubmit=e=>{
+  e.preventDefault()
+  key=$('secret').value.trim()
+  connect()
+}
+async function connect(){
+  try {
+    const info=await api('health')
+    connected=true
+    write=info.scope==='write'
+    ;($('remember').checked || localStorage.keyToken?localStorage:sessionStorage).keyToken=key
+    $('secret').value=''
+    $('login').hidden=true
+    $('shell').hidden=false
+    $('scope').textContent=write?'Read and write access':'Read-only access'
+    $('add').hidden=!write
+    $('add').disabled=true
+    render()
+    refreshStorage()
+    setInterval(refreshStorage,30000)
+    listen()
+  } catch(e){
+    $('loginError').textContent=e.message
+    delete localStorage.keyToken
+    delete sessionStorage.keyToken
+  }
+}
+async function refreshStorage(){
+  try {
+    volumes=await api('storage')
+    const v=volumes[0]
+    $('disk').innerHTML=v?esc(v.label)+'<strong>'+(v.free==null?'Unavailable':bytes(v.free)+' free')+'</strong>':'Storage<strong>Unconfigured</strong>'
+    $('locations').innerHTML=volumes.map(v=>line(v.label,v.free==null?'Unavailable':bytes(v.free)+' free of '+bytes(v.total))).join('')||'No destinations configured.'
+    $('add').disabled=!online||!volumes.some(v=>v.free!=null)
+  } catch(e){warn(e.message)}
+}
+function graph(id,field){
+  const max=Math.max(1,...sample.map(s=>s[field]))
+  const points=sample.map((s,i)=>[140*i/Math.max(1,sample.length-1),40-38*s[field]/max].join(',')).join(' ')
+  $(id).innerHTML=sample.length<2?'':'<polygon points="0,42 '+points+' 140,42" fill="currentColor" opacity=".14"/><polyline points="'+points+'" stroke="currentColor" stroke-width="2" fill="none"/>'
+}
+function update(data){
+  online=!data.detail
+  $('status').textContent=online?'Connected':'Engine offline'
+  $('status').classList.toggle('live',online)
+  $('add').disabled=!online||!volumes.some(v=>v.free!=null)
+  warn(data.detail)
+  items=data.items||[]
+  if(online) sample=[...sample.slice(-46),data]
+  else sample=[]
+  $('down').textContent=online?bytes(data.download)+'/s':'—'
+  $('up').textContent=online?bytes(data.upload)+'/s':'—'
+  graph('downloads','download')
+  graph('uploads','upload')
+  render()
+}
+async function listen(){
+  while(true){
+    try {
+      const reader=await api('events',null,true)
+      let buffer=''
+      while(true){
+        const {value,done}=await reader.read()
+        if(done) break
+        buffer+=value
+        const events=buffer.split('\n\n')
+        buffer=events.pop()
+        for(const event of events) if(event.startsWith('data: ')) update(JSON.parse(event.slice(6)))
+      }
+    } catch {}
+    update({detail:'Connection interrupted. Reconnecting…'})
+    await new Promise(resolve=>setTimeout(resolve,4000))
+  }
+}
+function match(t,f){
+  return f==='All'||(f==='Completed'?t.progress===1:t.status===f)
+}
+function render(){
+  if($('queue').hidden) return
+  $('filters').hidden=page==='Seeding'
+  const choices=['All','Downloading','Seeding','Paused','Completed','Error','Queued','Checking','Moving']
+  const filters=choices.map(f=>[f,items.filter(t=>match(t,f)).length]).filter(([f,n],i)=>i<4||n||filter===f)
+  const buttons=filters.map(([f,n])=>'<button data-filter="'+f+'" class="'+(filter===f?'on':'')+'">'+f+' ('+n+')</button>').join('')
+  if($('filters').innerHTML!==buttons) $('filters').innerHTML=buttons
+  const field=$('sort').value
+  const list=items.filter(t=>match(t,page==='Seeding'?'Seeding':filter)&&[t.name,t.category,t.tags].join(' ').toLowerCase().includes($('search').value.toLowerCase()))
+  list.sort((a,b)=>field==='name'?a.name.localeCompare(b.name):b[field]-a[field])
+  const focus=document.activeElement.dataset.key
+  $('rows').innerHTML=list.map(t=>{
+    const seed=t.status==='Seeding'
+    return '<button class="grid row '+(selected===t.id?'selected':'')+'" data-key="'+esc(t.id)+'"><span><b>'+esc(t.name)+'</b><small>'+bytes(t.size)+' · '+esc(t.status)+'</small></span><span>'+percent(t.progress)+bar(t.progress)+'</span><span><em class="'+(seed?'seed':'')+'">'+(seed?'↑':'↓')+'</em> '+bytes(seed?t.upload:t.download)+'/s</span><span>'+duration(t.eta)+'</span></button>'
+  }).join('')||'<div class="empty"><h2>'+(online?(items.length?'No matching transfers':'No transfers yet'):'Waiting for the engine')+'</h2>'+(online?(items.length?'Change the search or filter.':write?'Drop a .torrent file or add a magnet link.':'Your transfers will appear here.'):'Live transfers will appear when connected.')+'</div>'
+  if(focus) document.querySelector('[data-key="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true})
+  const row=list.find(t=>t.id===selected)
+  $('inspect').hidden=!row
+  if(row) inspect(row)
+}
+function inspect(t){
+  const paused=t.status==='Paused'
+  const actions=write?'<div class="actions"><button data-action="'+(paused?'resume':'pause')+'">'+(paused?'Resume':'Pause')+'</button><button data-action="recheck">Recheck</button><button data-action="remove">Remove</button></div>':''
+  const summary='<article><h2>'+esc(t.name)+'</h2><p class="muted">'+bytes(t.size)+' · '+esc(t.status)+' · '+percent(t.progress)+'</p>'+bar(t.progress)+actions+'</article>'
+  const tabs='<div class="tabs">'+['Overview','Files'].map(f=>'<button data-tab="'+f+'" class="'+(tab===f?'on':'')+'">'+f+'</button>').join('')+'</div>'
+  const overview=line('Destination',t.destination)+line('Local ratio',t.ratio.toFixed(2))+line('Seeding time',duration(t.seconds))+line('Seeds / peers',t.seeds+' / '+t.peers)+line('Downloaded / uploaded',bytes(t.downloaded)+' / '+bytes(t.uploaded))+line('Category',t.category||'—')+line('Tags',t.tags||'—')+line('Added',new Date(t.added*1000).toLocaleString())
+  const files=fileRows.map(f=>'<div class="line"><span>'+esc(f.name)+'<br><small>'+bytes(f.size)+' · '+percent(f.progress)+'</small></span><select aria-label="Priority for '+esc(f.name)+'" data-index="'+Number(f.index)+'" '+(write?'':'disabled')+'>'+Object.entries({0:'Skip',1:'Normal',6:'High',7:'Maximum'}).map(([id,name])=>'<option value="'+id+'" '+(id==f.priority?'selected':'')+'>'+name+'</option>').join('')+'</select></div>').join('')
+  if(!$('inspect').contains(document.activeElement)||document.activeElement.tagName!=='SELECT')
+    $('inspect').innerHTML=summary+'<article>'+tabs+(tab==='Overview'?overview:files||'<p>Waiting for file metadata.</p>')+'</article>'
+}
+async function loadFiles(){
+  const id=selected
+  try{
+    const data=await api('transfers/'+id)
+    if(id===selected){fileRows=data.files;render()}
+  } catch(e){warn(e.message)}
+}
+setInterval(()=>{if(tab==='Files'&&!$('inspect').hidden&&!$('queue').hidden&&online) loadFiles()},6000)
+$('inspect').onchange=async e=>{
+  const el=e.target
+  el.blur()
+  try{await api('transfers/'+selected+'/files/'+el.dataset.index+'?value='+el.value,{})}
+  catch(err){warn(err.message)}
+  await loadFiles()
+}
+$('inspect').onclick=async e=>{
+  const {action,tab:choice}=e.target.dataset
+  if(choice){tab=choice; render(); if(tab==='Files') loadFiles()}
+  if(!action) return
+  if(action==='remove'&&!confirm('Remove this torrent from the engine and keep its files? Check any tracker seeding obligations first. Local ratio does not confirm tracker credit.')) return
+  try{
+    await api('transfers/'+selected+'/actions/'+action+(action==='remove'?'?confirm=true':''),{})
+    update(await api('transfers'))
+  }catch(err){warn(err.message)}
+}
+$('rows').onclick=e=>{
+  const row=e.target.closest('button')
+  if(!row) return
+  selected=row.dataset.key
+  history.replaceState(null,'','#'+selected)
+  tab='Overview';fileRows=[];render()
+  $('inspect').scrollIntoView({block:'nearest'})
+}
+$('filters').onclick=e=>{if(e.target.dataset.filter){filter=e.target.dataset.filter;render()}}
+$('sort').value=localStorage.order||'added'
+$('sort').onchange=()=>{localStorage.order=$('sort').value;render()}
+$('search').oninput=render
+function showHistory(){
+  $('log').innerHTML=historyRows.filter(r=>r.name.toLowerCase().includes($('find').value.toLowerCase())).map(r=>line(r.name,r.action+' · '+new Date(r.time*1000).toLocaleString())).join('')||'<p>No matching actions.</p>'
+}
+$('find').oninput=showHistory
+document.querySelectorAll('nav button').forEach(btn=>btn.onclick=async()=>{
+  page=btn.dataset.page
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b===btn))
+  $('heading').textContent=page
+  $('history').hidden=page!=='History'
+  $('settings').hidden=page!=='Settings'
+  $('queue').hidden=$('overview').hidden=['History','Settings'].includes(page)
+  if(page==='History'){
+    try{historyRows=await api('history');showHistory()}catch(e){warn(e.message)}
+  }else render()
+})
+function appearance(){
+  document.documentElement.classList.toggle('violet',$('accent').value==='purple')
+  document.body.classList.toggle('compact',$('compact').checked)
+  localStorage.accent=$('accent').value
+  localStorage.compact=$('compact').checked
+}
+$('accent').value=localStorage.accent||'teal'
+$('compact').checked=localStorage.compact==='true'
+$('accent').onchange=$('compact').onchange=appearance
+appearance()
+function source(){
+  const body=new FormData()
+  if(currentFile) body.append('file',currentFile)
+  else body.append('magnet',$('magnet').value.trim())
+  return body
+}
+async function preview(){
+  const version=++previewVersion
+  $('problem').textContent=''
+  $('preview').textContent=''
+  $('start').disabled=true
+  if(!currentFile&&!$('magnet').value.trim())return
+  try{
+    const meta=await api('preview',source())
+    if(version!==previewVersion)return
+    $('preview').innerHTML='<b>'+esc(meta.name)+'</b>'+(meta.size==null?'<p>Size unknown until the engine retrieves metadata.</p>':line(meta.files.length+' files',bytes(meta.size))+meta.files.map(f=>line(f.name,bytes(f.size))).join(''))
+    $('start').disabled=false
+  }catch(e){if(version===previewVersion)$('problem').textContent=e.message}
+}
+function openAdd(file){
+  $('submit').reset()
+  currentFile=file
+  $('destination').innerHTML=volumes.map(v=>'<option '+(v.free==null?'disabled':'')+' value="'+esc(v.label)+'">'+esc(v.label)+' · '+bytes(v.free)+' free</option>').join('')
+  $('destination').selectedIndex=0
+  $('start').textContent='Start download'
+  $('modal').showModal()
+  preview()
+}
+$('add').onclick=()=>openAdd()
+$('close').onclick=()=>$('modal').close()
+$('modal').onclose=()=>{previewVersion++;currentFile=null;$('submit').reset();$('preview').textContent=''}
+$('file').onchange=()=>{currentFile=$('file').files[0];$('magnet').value='';preview()}
+$('magnet').oninput=()=>{currentFile=null;$('file').value='';preview()}
+$('paused').onchange=()=>{$('start').textContent=$('paused').checked?'Add paused':'Start download'}
+document.ondragover=e=>e.preventDefault()
+document.ondrop=e=>{
+  e.preventDefault()
+  if(!connected||!write||$('add').disabled)return
+  if(e.dataTransfer.files.length!==1){warn('Drop one .torrent file at a time.');return}
+  openAdd(e.dataTransfer.files[0])
+}
+$('submit').onsubmit=async e=>{
+  e.preventDefault()
+  if($('start').disabled)return
+  const body=source()
+  body.append('destination',$('destination').value)
+  body.append('paused',$('paused').checked)
+  $('start').disabled=true
+  try{
+    const result=await api('transfers',body)
+    selected=result.id
+    history.replaceState(null,'','#'+selected)
+    tab='Overview';fileRows=[];filter='All';$('search').value=''
+    $('modal').close()
+    document.querySelector('nav button').click()
+    warn('Submitted to the engine. Waiting for confirmation…')
+    const fresh=await api('transfers')
+    update(fresh)
+    if(!fresh.items.some(t=>t.id===selected)) warn('Submitted. Waiting for the engine to list this transfer.')
+  }catch(e){
+    if(!$('modal').open) warn(e.message)
+    else $('problem').textContent=e.message
+    $('start').disabled=false
+  }
+}
+if(key)connect()

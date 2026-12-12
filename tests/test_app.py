@@ -1,0 +1,160 @@
+import socket
+import threading
+from urllib.parse import parse_qs
+
+import httpx
+import pytest
+import uvicorn
+from fastapi.testclient import TestClient
+from playwright.sync_api import sync_playwright, expect
+from torrentool.bencode import Bencode
+
+import app
+import manage
+from engine import QBittorrent
+
+KEY = "a" * 40
+MAGNET = "magnet:?xt=urn:btih:" + KEY
+
+
+def torrent(name="Sample.iso"):
+    return Bencode.encode({"info": {"length": 32, "piece length": 16384, "name": name, "pieces": b"a"*20}})
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    monkeypatch.setattr(manage, "HOME", tmp_path)
+    monkeypatch.setattr(app, "destinations", {"Local": str(tmp_path), "Offline": str(tmp_path / "missing")})
+    monkeypatch.setattr(app, "pending", {})
+    rows = []
+    calls = []
+
+    def handle(request):
+        path = request.url.path.split("/")[-1]
+        calls.append((path, request.content))
+        if path == "login":
+            return httpx.Response(200, text="Ok.", headers={"Set-Cookie": "SID=test; Path=/"})
+        assert "SID=test" in request.headers["cookie"]
+        if path == "version":
+            return httpx.Response(200, text="v5.1.0")
+        if path == "info":
+            return httpx.Response(200, json=rows if "/torrents/" in request.url.path else
+                                  dict(dl_info_speed=1024, up_info_speed=32, dl_info_data=1024, up_info_data=20))
+        if path == "add":
+            rows.append(dict(hash=KEY, name="Sample <video>", state="downloading", progress=.5,
+                             size=10240, dlspeed=1024, upspeed=20, eta=5, ratio=.25, num_seeds=2,
+                             num_leechs=3, seeding_time=12, category="", tags="", downloaded=5120,
+                             uploaded=1280, added_on=1, completion_on=0, save_path=str(tmp_path),
+                             tracker="https://private.invalid/passkey"))
+        elif path in ("stop", "start"):
+            rows[0]["state"] = "stoppedDL" if path == "stop" else "downloading"
+        elif path == "files":
+            return httpx.Response(200, json=[dict(name="Sample.iso", index=0, size=32, priority=1, progress=.5)])
+        elif path == "delete":
+            rows.clear()
+        else:
+            assert path in ("filePrio", "recheck")
+        return httpx.Response(200, text="Ok.")
+
+    adapter = QBittorrent(dict(port=8081, username="user", password="secret"), httpx.MockTransport(handle))
+    monkeypatch.setattr(app, "engine", adapter)
+    token = manage.issue("tests", "write")
+    with TestClient(app.app, headers={"Authorization": "Bearer " + token}) as client:
+        yield client, calls, token
+    adapter.client.close()
+
+
+def test_keys(server):
+    client, _, _ = server
+    assert client.get("/api/v1/openapi.json").status_code == 200
+    client.headers["Authorization"] = "Bearer " + manage.issue("reader", "read")
+    assert client.get("/api/v1/health").json()["scope"] == "read"
+    assert client.post("/api/v1/transfers", data={"destination": "Local", "magnet": MAGNET}).status_code == 403
+    manage.query("DELETE FROM keys WHERE name='reader'")
+    assert client.get("/api/v1/health").status_code == 401
+
+
+def test_storage_and_submission(server, tmp_path):
+    client, calls, _ = server
+    for label in ("Offline", "../outside"):
+        assert client.post("/api/v1/transfers", data={"destination": label, "magnet": MAGNET}).status_code in (409, 422)
+    assert not calls
+    data = {"destination": "Local", "magnet": MAGNET}
+    assert client.post("/api/v1/transfers", data=data).status_code == 202
+    assert parse_qs(calls[-1][1].decode())["savepath"] == [str(tmp_path)]
+    assert client.post("/api/v1/transfers", data=data).status_code == 409
+    path = "/api/v1/transfers/" + KEY
+    assert "passkey" not in client.get(path).text
+    assert client.post(path + "/files/0?value=6").status_code == 200
+    assert client.post(path + "/actions/remove").status_code == 409
+    assert client.post(path + "/actions/remove?confirm=true").status_code == 200
+    assert b"deleteFiles=false" in calls[-1][1]
+    assert len(client.get("/api/v1/history").json()) == 3
+
+
+def test_metadata(server):
+    client, calls, _ = server
+    for bad in [torrent(".."), torrent("C:bad"), b"invalid"]:
+        assert client.post("/api/v1/preview", files={"file": ("bad.torrent", bad)}).status_code == 422
+    files = {"file": ("sample.torrent", torrent())}
+    assert client.post("/api/v1/preview", files=files).json()["size"] == 32
+    result = client.post("/api/v1/transfers", files=files, data={"destination": "Local", "paused": True})
+    assert result.status_code == 202
+    assert b'name="stopped"\r\n\r\ntrue' in calls[-1][1]
+
+
+def test_missing_engine(server, monkeypatch):
+    monkeypatch.setattr(app, "engine", None)
+    assert server[0].get("/api/v1/transfers").status_code == 503
+
+
+def test_browser(server):
+    _, _, key = server
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    url = "http://127.0.0.1:" + str(sock.getsockname()[1])
+    host = uvicorn.Server(uvicorn.Config(app.app, log_level="error", timeout_graceful_shutdown=2))
+    thread = threading.Thread(target=host.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel="msedge")
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.set_default_timeout(7000)
+            page.goto(url)
+            page.fill("#secret", key)
+            page.click("#unlock button")
+            expect(page.locator("#rows")).to_contain_text("No transfers yet")
+            page.click("#add")
+            page.fill("#magnet", MAGNET)
+            page.click("#start")
+            page.click(".row")
+            page.click("[data-action=pause]")
+            expect(page.locator(".row")).to_contain_text("Paused")
+            page.click("[data-action=resume]")
+            expect(page.locator(".row")).to_contain_text("Downloading")
+            page.click("[data-tab=Files]")
+            expect(page.locator("#inspect")).to_contain_text("Sample.iso")
+            page.screenshot(path=".local/desktop.png")
+            for width in [1024, 768, 390, 320]:
+                page.set_viewport_size({"width": width, "height": 844})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+                if width == 390:
+                    page.screenshot(path=".local/mobile.png", full_page=True)
+                    assert page.locator("#add").bounding_box()["y"] < page.locator("#inspect").bounding_box()["y"]
+                    page.click("#add")
+                    page.set_input_files("#file", {"name":"test.torrent", "mimeType":"application/x-bittorrent", "buffer":torrent()})
+                    expect(page.locator("#preview")).to_contain_text("Sample.iso")
+                    page.click("#close")
+            page.click("[data-page=Settings]")
+            page.select_option("#accent", "purple")
+            page.reload()
+            expect(page.locator("html")).to_have_class("violet")
+            expect(page.locator(".row")).to_be_visible()
+            assert not errors
+            browser.close()
+    finally:
+        host.should_exit = True
+        thread.join(5)

@@ -1,0 +1,184 @@
+import asyncio
+import json
+import shutil
+import time
+from pathlib import Path
+from threading import Lock
+from typing import Annotated, Literal
+
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+import manage
+from engine import QBittorrent
+from metadata import parse
+
+config = json.loads(manage.CONFIG.read_text(encoding="utf8")) if manage.CONFIG.exists() else {}
+engine = QBittorrent(config) if config else None
+destinations = config.get("destinations", {})
+pending = {}
+submit_lock = Lock()
+bearer = HTTPBearer(auto_error=False)
+
+
+def authorize(request: Request, token: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
+    keys = manage.query("SELECT scope FROM keys WHERE digest=?", (manage.digest(token.credentials),)) if token else []
+    if not keys:
+        raise HTTPException(401, "Enter a valid Downlink access key.")
+    scope = keys[0]["scope"]
+    if request.method != "GET" and scope != "write":
+        raise HTTPException(403, "This key is read-only.")
+    request.state.scope = scope
+    return token.credentials
+
+
+app = FastAPI(title="Downlink", version="1.0", dependencies=[Depends(authorize)],
+              docs_url=None, redoc_url=None, openapi_url="/api/v1/openapi.json")
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "downlink", "testserver"])
+
+
+@app.middleware("http")
+async def limits(request, call_next):
+    if request.method == "POST":
+        length = request.headers.get("content-length", "")
+        if not length.isdigit() or len(length) > 8 or int(length) > 5 * 1024 * 1024:
+            return JSONResponse({"detail": "Send a Content-Length up to 5 MiB."}, 413)
+    response = await call_next(request)
+    response.headers.update({"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                             "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+                             "X-Content-Type-Options": "nosniff"})
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request, exc):
+    return JSONResponse({"detail": "Check request fields."}, 422)
+
+
+def connected():
+    if engine is None:
+        raise HTTPException(503, "Run manage.py configure on the server, then restart Downlink.")
+    return engine
+
+
+def storage(label):
+    if label not in destinations:
+        raise HTTPException(422, "Choose a configured destination.")
+    path = Path(destinations[label])
+    try:
+        if path.is_absolute() and path.is_dir() and path.resolve(strict=True) == path:
+            usage = shutil.disk_usage(path)
+            return dict(label=label, free=usage.free, total=usage.total)
+    except OSError:
+        pass
+    return dict(label=label, free=None, total=None)
+
+
+def audit(name, action):
+    manage.query("INSERT INTO history VALUES(?,?,?)", (int(time.time()), name, action))
+
+
+@app.get("/api/v1/health")
+def health(request: Request):
+    return dict(configured=bool(engine), scope=request.state.scope)
+
+
+@app.get("/api/v1/storage")
+def drives():
+    return [storage(label) for label in destinations]
+
+
+@app.get("/api/v1/history")
+def history():
+    return manage.query("SELECT * FROM history ORDER BY rowid DESC LIMIT 500")
+
+
+@app.get("/api/v1/transfers")
+def transfers():
+    return dict(items=connected().transfers(), **engine.speeds())
+
+
+def lookup(key):
+    for row in connected().transfers():
+        if row["id"] == key:
+            return row
+    raise HTTPException(404, "Transfer not found.")
+
+
+@app.get("/api/v1/transfers/{key}")
+def details(key: str):
+    return {**lookup(key), "files": engine.files(key)}
+
+
+def preview(magnet: str = Form(""), file: UploadFile | None = None):
+    content = file.file.read() if file else None
+    return parse(magnet.strip(), content), magnet.strip(), content
+
+
+@app.post("/api/v1/preview")
+def inspect(source=Depends(preview)):
+    return source[0]
+
+
+@app.post("/api/v1/transfers", status_code=202)
+def add(destination: str = Form(), paused: bool = Form(False), source=Depends(preview)):
+    info, magnet, content = source
+    with submit_lock:
+        space = storage(destination)
+        if space["free"] is None:
+            raise HTTPException(409, "Destination unavailable. Check folder access.")
+        if not space["free"] or space["free"] < (info["size"] or 0):
+            raise HTTPException(409, "Insufficient space at the selected destination.")
+        key = info["id"]
+        now = time.monotonic()
+        for old in [k for k, expiry in pending.items() if expiry <= now]:
+            del pending[old]
+        if key in pending or any(t["id"] == key for t in connected().transfers()):
+            raise HTTPException(409, "Transfer already submitted.")
+        engine.submit(destinations[destination], magnet, content, paused)
+        pending[key] = now + 30
+        audit(info["name"], "Submitted paused" if paused else "Submitted")
+        return {"id": key}
+
+
+@app.post("/api/v1/transfers/{key}/actions/{action}")
+def act(key: str, action: Literal["pause", "resume", "recheck", "remove"], confirm: bool = False):
+    if action == "remove" and not confirm:
+        raise HTTPException(409, "Confirm removal. Files will be kept.")
+    row = lookup(key)
+    engine.action(key, action)
+    audit(row["name"], action)
+    return {"id": key}
+
+
+@app.post("/api/v1/transfers/{key}/files/{index}")
+def priority(key: str, index: int, value: Literal["0", "1", "6", "7"]):
+    row = lookup(key)
+    if index not in [item["index"] for item in engine.files(key)]:
+        raise HTTPException(404, "File not found.")
+    engine.priority(key, index, int(value))
+    audit(row["name"], "File priority changed")
+    return {"id": key}
+
+
+@app.get("/api/v1/events")
+async def events(token=Depends(authorize)):
+    async def stream():
+        previous = None
+        while await asyncio.to_thread(manage.query, "SELECT scope FROM keys WHERE digest=?", (manage.digest(token),)):
+            try:
+                snapshot = await asyncio.to_thread(transfers)
+            except HTTPException as exc:
+                snapshot = {"detail": exc.detail}
+            data = json.dumps(snapshot)
+            yield f"data: {data}\n\n" if previous != data else ": heartbeat\n\n"
+            previous = data
+            await asyncio.sleep(2 if "detail" not in snapshot else 12)
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
+
+
+app.mount("/", StaticFiles(directory=Path(__file__).parent / "web", html=True))

@@ -1,0 +1,22 @@
+# Downlink REST v1
+
+All examples use the base /api/v1. Send Authorization: Bearer <key> on each request. GET routes accept either scope. POST routes require write access. The generated schema is available at /api/v1/openapi.json.
+
+| Method | Path | Contract |
+| --- | --- | --- |
+| GET | /health | configured and scope. Use /transfers to check engine reachability. |
+| GET | /storage | Ordered array of label, free and total in bytes. Null space means unavailable. |
+| GET | /transfers | items, download, upload, downloaded and uploaded. Rates are bytes per second. |
+| GET | /transfers/{id} | Transfer fields plus files with index, name, size, progress and priority. |
+| GET | /history | Latest 500 Downlink actions with name, action and Unix time. |
+| GET | /events | Authenticated SSE. Each data event replaces the transfer snapshot or reports detail. |
+| POST | /preview | Multipart file or form magnet. Returns id, name, size and files. Magnet size is null. |
+| POST | /transfers | Same input plus destination label and optional paused boolean. Returns 202 and id. |
+| POST | /transfers/{id}/actions/{action} | pause, resume, recheck or remove. Removal requires ?confirm=true and keeps files. |
+| POST | /transfers/{id}/files/{index}?value=6 | Set priority. 0 skips, 1 normal, 6 high, 7 maximum. |
+
+Transfers carry id, name, status, progress (0–1), size, download, upload, eta (seconds or null), ratio, seeds, peers, seconds (seeding), category, tags, downloaded, uploaded, added, completed and destination. Timestamps are Unix seconds. Ratio and time are local engine measurements.
+
+POST requests require a Content-Length up to 5 MiB including multipart overhead. Use an empty body for actions. Errors contain detail. Handle 401 invalid key, 403 insufficient scope, 404 unknown transfer or file, 409 duplicate, storage or confirmation conflict, 413 request size, 422 invalid input and 503 unavailable engine. Check the transfer list after ambiguous failures.
+
+See [Integrations](INTEGRATIONS.md) for examples.

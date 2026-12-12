@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Downlink</title><link rel="icon" href="/logo.svg"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0d1116">
+<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body>
+<section id="login">
+<form id="unlock" class="panel">
+<div class="brand"><img src="/logo.svg" alt="">Downlink</div>
+<h1>Connect to your server</h1>
+<label>Downlink access key<input type="password" id="secret" autocomplete="current-password" required></label>
+<label><input type="checkbox" id="remember"> Trust this browser</label>
+<button class="primary">Connect</button>
+<p role="alert" id="loginError"></p>
+<details><summary>First time here?</summary>On the server, run <code>python manage.py issue desktop --write</code> in the project environment. Paste the key above.</details>
+</form></section>
+<div id="shell" hidden>
+<aside><div class="brand"><img src="/logo.svg" alt="">Downlink</div>
+<nav><button data-page="Transfers" class="on"><i data-icon="down"></i>Transfers</button>
+<button data-page="Seeding"><i data-icon="up"></i>Seeding</button>
+<button data-page="History"><i data-icon="history"></i>History</button>
+<button data-page="Settings"><i data-icon="settings"></i>Settings</button></nav>
+<div id="status">Connecting</div></aside>
+<main><header><h1 id="heading">Transfers</h1><button class="primary" id="add"><i data-icon="plus"></i>Add torrent</button></header>
+<div id="notice" role="alert" hidden></div>
+<section id="overview" class="panel">
+<div><i data-icon="down"></i><span>Download<strong id="down">—</strong></span><svg viewBox="0 0 140 42" id="downloads"></svg></div>
+<div><i data-icon="up"></i><span>Upload<strong id="up">—</strong></span><svg viewBox="0 0 140 42" id="uploads"></svg></div>
+<div><i data-icon="disk"></i><span id="disk">Storage<strong>—</strong></span></div>
+</section>
+<section id="queue">
+<div class="tools"><div id="filters"></div><input type="search" placeholder="Search transfers" aria-label="Search transfers" id="search">
+<select id="sort" aria-label="Sort transfers"><option value="added">Latest first</option><option value="name">Filename</option><option value="progress">Progress</option><option value="download">Download speed</option><option value="upload">Upload speed</option></select></div>
+<div class="panel"><div class="grid labels"><span>Filename</span><span>Progress</span><span>Speed</span><span>ETA</span></div><div id="rows"></div></div>
+<section id="inspect" class="panel" hidden></section></section>
+<section class="panel pad" id="history" hidden><input id="find" type="search" placeholder="Search recent actions" aria-label="Search history"><div id="log"></div></section>
+<section class="panel pad" id="settings" hidden><h2>Appearance</h2>
+<label>Accent<select id="accent"><option value="teal">Teal</option><option value="purple">Violet</option></select></label>
+<label><input type="checkbox" id="compact"> Compact transfer rows</label>
+<h2>Storage</h2><div id="locations"></div>
+<h2>Access</h2><p id="scope"></p><button id="logout">Disconnect browser</button></section>
+</main></div>
+<dialog id="modal"><form id="submit">
+<header><h2>Add torrent</h2><button type="button" id="close" aria-label="Close">×</button></header>
+<label class="drop">Choose or drop a .torrent file<input type="file" id="file" accept=".torrent"></label>
+<label>Or paste a magnet link<input id="magnet" placeholder="magnet:?xt=urn:btih:…"></label>
+<div id="preview"></div>
+<label>Download destination<select required id="destination"></select></label>
+<label><input type="checkbox" id="paused"> Add paused to set file priorities first</label>
+<p id="problem" role="alert"></p><button class="primary" id="start">Start download</button>
+</form></dialog>
+</body></html>

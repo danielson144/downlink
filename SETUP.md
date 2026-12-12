@@ -16,7 +16,7 @@ Save the displayed key in a password manager. A named key is shown only once. Th
 
 ## Connect an engine
 
-1. Set up a separate qBittorrent 5.x instance from the official distribution. Check the exact version against your tracker's approved list first. Keep its peer and WebUI ports distinct from existing services and port 8787. Enable WebUI authentication on 127.0.0.1 with a unique password. Leave local authentication bypass off. Avoid automatic moves, deletion, completion scripts and seeding limits in the engine.
+1. Set up a separate qBittorrent 5.x instance from the official distribution. Check the exact version against your tracker's approved list first. Keep its peer and WebUI ports distinct from existing services and port 8798. Enable WebUI authentication on 127.0.0.1 with a unique password. Leave local authentication bypass off. Avoid automatic moves, deletion, completion scripts and seeding limits in the engine.
 2. Create the desired folders yourself. Verify both processes have access, including network share permissions. Use absolute local or UNC paths. Keep active files local where practical.
 3. Run the following commands. Enter the local WebUI port, credentials and a label and path for each destination. Enter your preferred destination first. A blank label finishes the list. Reconfiguration replaces the entire list.
 
@@ -25,7 +25,7 @@ Save the displayed key in a password manager. A named key is shown only once. Th
 .\Start-Downlink.ps1
 ~~~
 
-Open http://127.0.0.1:8787/ and paste the Downlink key. Trust this browser saves the key in local storage. Otherwise it lives in session storage. Use only a trusted profile. Disconnect clears browser storage for this key but does not revoke it.
+Open http://127.0.0.1:8798/ and paste the Downlink key. Trust this browser saves the key in local storage. Otherwise it lives in session storage. Use only a trusted profile. Disconnect clears browser storage for this key but does not revoke it.
 
 First test with a small, legal, non-private torrent added paused. Verify the selected path and stopped state in the engine, then resume. Check progress, pause, restart Downlink and confirm the same transfer remains visible. Verify removal retains the files. If a submission times out, inspect the engine before retrying.
 
@@ -49,3 +49,9 @@ The launcher runs in the foreground. Stop with Ctrl+C. No service, automatic sta
 ~~~
 
 The browser test requires Microsoft Edge. It runs a temporary loopback server, uses a mock engine and writes screenshots under .local. No live downloads are necessary.
+
+## Start at Windows boot
+
+Stop the foreground launcher first. Run .\Install-Startup.ps1 once in elevated Windows PowerShell under the account used for setup. This registers and starts the limited Downlink Dashboard task with a boot trigger, no runtime limit and one-minute crash retries. S4U avoids storing a password and does not provide network credentials for UNC shares. Use local storage with this mode.
+
+Check with Get-ScheduledTask -TaskName 'Downlink Dashboard'. Restart with Stop-ScheduledTask followed by Start-ScheduledTask using the same task name after configuration or code changes. Remove with Stop-ScheduledTask and Unregister-ScheduledTask. The installer leaves DNS and the reverse proxy separate. Both downlink and downlink.home.arpa are accepted hostnames.

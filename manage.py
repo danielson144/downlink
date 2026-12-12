@@ -34,7 +34,7 @@ def issue(name, scope):
 def configure():
     HOME.mkdir(parents=True, exist_ok=True)
     port = int(input("Local qBittorrent WebUI port: "))
-    if not 1 <= port <= 65535 or port == 8787:
+    if not 1 <= port <= 65535 or port == 8798:
         raise SystemExit("Choose a separate engine port.")
     username = input("WebUI username: ").strip()
     password = getpass("WebUI password: ")

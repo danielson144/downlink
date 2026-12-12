@@ -38,7 +38,7 @@ def authorize(request: Request, token: Annotated[HTTPAuthorizationCredentials | 
 
 app = FastAPI(title="Downlink", version="1.0", dependencies=[Depends(authorize)],
               docs_url=None, redoc_url=None, openapi_url="/api/v1/openapi.json")
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "downlink", "testserver"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "downlink", "downlink.home.arpa", "testserver"])
 
 
 @app.middleware("http")

@@ -4,7 +4,7 @@ A self-hosted Windows transfer manager with a responsive web UI and an independe
 
 ## First working release
 
-Follow [Setup](SETUP.md) to configure a dedicated engine and authorized folders, issue a key and launch the app. Open [Downlink locally](http://127.0.0.1:8787/). Choose **Add torrent**, preview a v1 file or paste a BTIH magnet, choose a destination and submit. Add paused to set file priorities before resuming.
+Follow [Setup](SETUP.md) to configure a dedicated engine and authorized folders, issue a key and launch the app. Open [Downlink locally](http://127.0.0.1:8798/). Choose **Add torrent**, preview a v1 file or paste a BTIH magnet, choose a destination and submit. Add paused to set file priorities before resuming.
 
 The dashboard streams transfer progress and speeds, filters and sorts the queue, and shows local seeding metrics, storage and recent Downlink actions. You can pause, resume, recheck and remove a transfer while retaining its data. No migration, file deletion, automatic organization or third-party integration is included.
 

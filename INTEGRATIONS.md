@@ -1,6 +1,6 @@
 # Integration contract
 
-This file is authoritative for external clients. Use the [v1 API](API.md) and a configurable private Downlink origin. Never connect integrations to the engine. The development origin is http://127.0.0.1:8787 on the server only. Configure private HTTPS access before connecting other devices.
+This file is authoritative for external clients. Use the [v1 API](API.md) and a configurable private Downlink origin. Never connect integrations to the engine. The development origin is http://127.0.0.1:8798 on the server only. Configure private HTTPS access before connecting other devices.
 
 Issue a separate named key per client using manage.py issue NAME for read access or append --write for management. Revoke with manage.py revoke NAME. Store credentials in server-side or OS-protected storage. Never put a key in a URL or send tracker cookies. Cross-origin browser access is disabled. Use a trusted backend or privileged native client.
 

@@ -207,12 +207,30 @@ def test_browser(server):
                 assert page.locator("nav button,#filters button,.actions button,.tabs button,#add").evaluate_all(
                     "buttons => buttons.every(b => b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight)"
                 ), width
+                if width <= 620:
+                    stats = page.locator(".mobileStats")
+                    expect(stats.first).to_be_visible()
+                    expect(stats.first).to_contain_text("2 / 31")
+                    expect(stats.last).to_contain_text("Upload")
+                    expect(stats.first).to_contain_text("2 peers")
+                    expect(page.locator(".remaining")).to_be_visible()
+                    assert stats.locator("small,strong").evaluate_all(
+                        "nodes => nodes.every(n=>n.scrollWidth <= n.clientWidth)"
+                    )
                 if width == 390:
                     page.screenshot(path=".local/mobile.png", full_page=True)
                     assert page.locator("#add").bounding_box()["y"] < page.locator("#inspect").bounding_box()["y"]
                     page.click("#add")
                     page.set_input_files("#file", {"name":"test.torrent", "mimeType":"application/x-bittorrent", "buffer":torrent()})
                     expect(page.locator("#preview")).to_contain_text("Sample.iso")
+                    expect(page.locator("#sourceFields")).to_be_hidden()
+                    page.set_viewport_size({"width": 320, "height": 480})
+                    page.click("#preview summary")
+                    expect(page.locator("#start")).to_be_in_viewport(ratio=1)
+                    page.locator("#modal").screenshot(path=".local/add-mobile.png")
+                    page.click("#replaceSource")
+                    expect(page.locator("#sourceFields")).to_be_visible()
+                    expect(page.locator("#start")).to_be_disabled()
                     page.click("#close")
             page.click("[data-filter=Completed]")
             expect(page.locator(".row")).to_have_count(1)

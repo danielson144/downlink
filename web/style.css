@@ -63,6 +63,7 @@ h2{font-size:19px;overflow-wrap:anywhere}
 .row.selected{background:var(--tint);box-shadow:inset 0 0 0 1px var(--accent);border-radius:6px}
 .row b,.row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row b{font-weight:600}
+.mobileStats,.remaining{display:none}
 .row .sources{white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .row em{font-style:normal;color:var(--accent)}
 .row em.seed{color:var(--purple)}
@@ -89,7 +90,14 @@ p:not(:empty){margin:10px 0}
 #settings h2:not(:first-child){margin-top:28px}
 dialog{width:min(550px,94%);padding:clamp(16px,4vw,24px);color:inherit;box-shadow:0 24px 80px #0007}
 dialog::backdrop{background:#030609bb;backdrop-filter:blur(4px)}
-.drop{padding:14px;border:1px dashed var(--accent);border-radius:6px;background:var(--tint)}
+#submit{display:flex;flex-direction:column;max-height:calc(100vh - 100px);max-height:calc(100dvh - 100px)}
+#submit>header,#start{flex:none}
+#modalBody{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;margin:-4px -4px 0}
+#sourceFields label:first-child{margin-top:0}
+#replaceSource{font-size:13px;color:var(--accent);padding:4px 0;border:0;background:none}
+.drop{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:14px;border:1px dashed var(--accent);border-radius:6px;background:var(--tint)}
+.drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+label.drop input[type=file]{position:absolute;inset:0;opacity:0;height:100%;margin:0;padding:0;cursor:pointer}
 #modal header{border-bottom:1px solid var(--line);padding-bottom:13px}
 #addTitle,.folder,.pauseOption,.saveHeading{display:flex;align-items:center;gap:10px}
 #addTitle{outline:none}
@@ -143,8 +151,33 @@ h1{font-size:24px}header{margin-bottom:13px}button,select{min-height:44px}
 .tools input,.tools select{height:44px;padding:8px 10px}
 .tools input{flex:1;width:0}.tools select{width:44%}
 .labels{display:none}.row{grid-template-columns:1fr auto;gap:7px;font-size:14px;padding:12px}
-.row span:first-child,.row span:nth-child(2){grid-column:span 2;min-width:0}
-.row span:nth-child(2){display:flex;flex-direction:row-reverse;align-items:center;gap:12px}
+.row>span:first-child,.row>span:nth-child(2){grid-column:span 2;min-width:0}
+.row>span:nth-child(2){display:flex;flex-direction:row-reverse;align-items:center;gap:12px}
+.row .sources,.mobileStats~span{display:none}
+.row .identity small{margin-top:3px}
+.row .identity small:has(.remaining){display:flex;justify-content:space-between;align-items:center}
+.row .remaining{display:inline-flex;align-items:center;gap:4px}
+.mobileStats{display:grid;grid-column:1/-1;grid-template-columns:1.2fr 1fr .85fr;margin-top:3px;font-variant-numeric:tabular-nums}
+.mobileStats>span{min-width:0}
+.mobileStats>span+span{border-left:1px solid var(--line);padding-left:clamp(7px,3vw,15px)}
+.row .mobileStats small{display:flex;align-items:center;gap:4px;font-size:12px}
+.mobileStats svg,.remaining svg{width:14px;height:14px;flex:none}
+.mobileStats svg{color:var(--accent)}
+.mobileStats>span:nth-child(2) svg{color:var(--purple)}
+.mobileStats strong{display:block;font-size:13px;font-weight:600;margin-top:2px;overflow-wrap:anywhere}
+#modal{padding:12px 16px 16px;max-height:calc(100dvh - 24px)}
+#submit{max-height:calc(100dvh - 56px)}
+#modal header{padding-bottom:6px;margin-bottom:12px}
+#close{width:44px;margin-right:-8px}
+#modal label{font-size:14px;margin-block:12px}
+#modal .drop{margin-top:0;padding:12px 6px}
+#preview strong{font-size:15px}
+#preview summary{padding-block:8px}
+#replaceSource{min-height:36px}
+.save{margin-top:10px}
+.folder{padding:10px;gap:9px;font-size:14px}
+#modal .pauseOption{min-height:40px;margin-block:6px;font-size:13px}
+#start{margin-top:8px}
 progress{margin:0}#inspect,.pad{padding:14px}
 input,select,.tools input,.tools select{font-size:16px}
 #unlock{padding:21px}

@@ -41,15 +41,19 @@
 </main></div>
 <dialog id="modal" aria-labelledby="addTitle"><form id="submit">
 <header><h2 id="addTitle" tabindex="-1" autofocus><i data-icon="down"></i>Add torrent</h2><button type="button" id="close" aria-label="Close"><i data-icon="close"></i></button></header>
-<label class="drop">Choose or drop a .torrent file<input type="file" id="file" accept=".torrent"></label>
+<div id="modalBody">
+<div id="sourceFields">
+<label class="drop"><i data-icon="file"></i>Choose or drop a .torrent file<input type="file" id="file" accept=".torrent"></label>
 <label>Or paste a magnet link<input id="magnet" placeholder="magnet:?xt=urn:btih:…"></label>
+</div>
 <div id="preview"></div>
+<button type="button" id="replaceSource" hidden>Change source</button>
 <section class="save">
 <div class="saveHeading">Save to<button type="button" id="changeFolder" aria-expanded="false" aria-controls="destination">Change</button></div>
 <div class="folder"><i data-icon="folder"></i><div><strong id="savePath"></strong><small id="capacity"></small></div></div>
 <select hidden required id="destination" aria-label="Download destination"></select>
 </section>
 <label class="pauseOption"><input type="checkbox" id="paused"> Add paused to set file priorities first</label>
-<p id="problem" role="alert"></p><button class="primary" id="start">Start download</button>
+<p id="problem" role="alert"></p></div><button class="primary" id="start">Start download</button>
 </form></dialog>
 </body></html>

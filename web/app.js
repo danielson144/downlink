@@ -7,6 +7,10 @@ if(moveyUrl){
   $('movey').hidden=false
 }
 const paths = {
+  peers:'M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3a5 5 0 0 1 5 5v1',
+  seeds:'M4 19h16M12 16V4m-5 5 5-5 5 5M3 13v6m18-6v6',
+  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+  file:'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4',
   movey:'M2 19V4l10 10L22 4v15M7 17l5 5 5-5',
   close:'M6 6l12 12M18 6 6 18',
   folder:'M3 5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
@@ -17,9 +21,8 @@ const paths = {
   plus:'M12 3v18M3 12h18',
   disk:'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0'
 }
-document.querySelectorAll('i').forEach(el => {
-  el.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[el.dataset.icon]+'"/></svg>'
-})
+const icon = name => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>'
+document.querySelectorAll('i').forEach(el=>{el.innerHTML=icon(el.dataset.icon)})
 const esc = x => String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 function bytes(n) {
   if(n == null || n < 0) return '—'
@@ -150,6 +153,16 @@ function sourceSummary(t){
   const active=t.active_peers==null?'unavailable':Number(t.active_peers)+(t.active_peers===1?' peer':' peers')
   return '<small class="sources">Seeders: '+Number(t.seeds)+' connected / '+total+' total · Downloading from: '+active+'</small>'
 }
+function mobileStats(t){
+  const seed=t.status==='Seeding'
+  if(!seed && t.status!=='Downloading')return ''
+  const cell=(symbol,label,value)=>'<span><small>'+icon(symbol)+label+'</small><strong>'+esc(value)+'</strong></span>'
+  const rate=cell(seed?'up':'down',seed?'Upload':'Download',bytes(seed?t.upload:t.download)+'/s')
+  const seeds=cell('seeds','Seeders',t.seeds+' / '+(t.total_seeds??'�'))
+  const sending=t.active_peers==null?'�':t.active_peers+(t.active_peers===1?' peer':' peers')
+  const peers=cell('peers',seed?'Peers':'From',seed?t.peers:sending)
+  return '<span class="mobileStats">'+rate+seeds+peers+'</span>'
+}
 function render(){
   if($('queue').hidden) return
   $('filters').hidden=page==='Seeding'
@@ -163,7 +176,9 @@ function render(){
   const focus=document.activeElement.dataset.key
   $('rows').innerHTML=list.map(t=>{
     const seed=t.status==='Seeding'
-    return '<button class="grid row '+(selected===t.id?'selected':'')+'" aria-controls="inspect" aria-expanded="'+(selected===t.id)+'" data-key="'+esc(t.id)+'"><span><b>'+esc(t.name)+'</b><small>'+bytes(t.size)+' · '+esc(t.status)+'</small>'+sourceSummary(t)+'</span><span>'+percent(t.progress)+bar(t.progress)+'</span><span><em class="'+(seed?'seed':'')+'">'+(seed?'↑':'↓')+'</em> '+bytes(seed?t.upload:t.download)+'/s</span><span>'+duration(t.eta)+'</span></button>'
+    const stats=mobileStats(t)
+    const eta=stats && !seed && t.eta!=null?'<span class="remaining">'+icon('clock')+duration(t.eta)+'</span>':''
+    return '<button class="grid row '+(selected===t.id?'selected':'')+'" aria-controls="inspect" aria-expanded="'+(selected===t.id)+'" data-key="'+esc(t.id)+'"><span class="identity"><b>'+esc(t.name)+'</b><small>'+bytes(t.size)+' · '+esc(t.status)+eta+'</small>'+sourceSummary(t)+'</span><span>'+percent(t.progress)+bar(t.progress)+'</span>'+stats+'<span><em class="'+(seed?'seed':'')+'">'+(seed?'↑':'↓')+'</em> '+bytes(seed?t.upload:t.download)+'/s</span><span>'+duration(t.eta)+'</span></button>'
   }).join('')||'<div class="empty"><h2>'+(online?(items.length?'No matching transfers':'No transfers yet'):'Waiting for the engine')+'</h2>'+(online?(items.length?'Change the search or filter.':write?'Drop a .torrent file or add a magnet link.':'Your transfers will appear here.'):'Live transfers will appear when connected.')+'</div>'
   if(focus) document.querySelector('[data-key="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true})
   const row=list.find(t=>t.id===selected)
@@ -180,7 +195,7 @@ function inspect(t){
   const sources=t.status==='Downloading'
     ?line('Seeders connected / total',t.seeds+' / '+(t.total_seeds??'Unknown'))+
       line('Downloading from',t.active_peers==null?'Unavailable':t.active_peers+(t.active_peers===1?' peer':' peers')+' ('+t.active_seeds+(t.active_seeds===1?' seeder':' seeders')+')')
-    :line('Seeds / peers',t.seeds+' / '+t.peers)
+    :line('Seeders connected / total',t.seeds+' / '+(t.total_seeds??'Unknown'))+line('Connected peers',t.peers)
   const overview=line('Destination',t.destination)+line('Local ratio',t.ratio.toFixed(2))+line('Seeding time',duration(t.seconds))+sources+line('Downloaded / uploaded',bytes(t.downloaded)+' / '+bytes(t.uploaded))+line('Category',t.category||'—')+line('Tags',t.tags||'—')+line('Added',new Date(t.added*1000).toLocaleString())
   const files=fileRows.map(f=>'<div class="line"><span>'+esc(f.name)+'<br><small>'+bytes(f.size)+' · '+percent(f.progress)+'</small></span><select aria-label="Priority for '+esc(f.name)+'" data-index="'+Number(f.index)+'" '+(write?'':'disabled')+'>'+Object.entries({0:'Skip',1:'Normal',6:'High',7:'Maximum'}).map(([id,name])=>'<option value="'+id+'" '+(id==f.priority?'selected':'')+'>'+name+'</option>').join('')+'</select></div>').join('')
   if(!$('inspect').contains(document.activeElement)||document.activeElement.tagName!=='SELECT')
@@ -298,6 +313,8 @@ async function preview(){
   const version=++previewVersion
   $('problem').textContent=''
   $('preview').textContent=''
+  $('sourceFields').hidden=!!reviewTicket
+  $('replaceSource').hidden=true
   ready=false
   $('start').disabled=true
   if(!reviewTicket&&!currentFile&&!$('magnet').value.trim())return
@@ -305,13 +322,17 @@ async function preview(){
     const meta=await api('preview',source())
     if(version!==previewVersion)return
     $('preview').innerHTML=previewMarkup(meta)
+    if(currentFile){
+      $('sourceFields').hidden=true
+      $('replaceSource').hidden=false
+    }
     ready=true
     showFolder()
   }catch(e){if(version===previewVersion)$('problem').textContent=e.message}
 }
 function openAdd(file){
   $('submit').reset()
-  $('file').closest('label').hidden=$('magnet').closest('label').hidden=!!reviewTicket
+  $('modalBody').scrollTop=0
   currentFile=file
   toggleFolders(false)
   fillFolders()
@@ -327,6 +348,12 @@ $('modal').onclose=()=>{
     reviewTicket=undefined
   }
   previewVersion++;currentFile=null;$('submit').reset();$('preview').textContent=''
+}
+$('replaceSource').onclick=()=>{
+  currentFile=null
+  $('file').value=''
+  preview()
+  $('file').focus()
 }
 $('file').onchange=()=>{currentFile=$('file').files[0];$('magnet').value='';preview()}
 $('magnet').oninput=()=>{currentFile=null;$('file').value='';preview()}

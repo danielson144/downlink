@@ -1,4 +1,7 @@
+import os
 import socket
+import tempfile
+from unittest.mock import patch
 import threading
 from urllib.parse import parse_qs
 
@@ -9,8 +12,9 @@ from fastapi.testclient import TestClient
 from playwright.sync_api import sync_playwright, expect
 from torrentool.bencode import Bencode
 
-import app
-import manage
+with tempfile.TemporaryDirectory() as isolated_home, patch.dict(os.environ, DOWNLINK_HOME=isolated_home):
+    import app
+    import manage
 from engine import QBittorrent
 
 KEY = "a" * 40
@@ -62,6 +66,26 @@ def server(tmp_path, monkeypatch):
     with TestClient(app.app, headers={"Authorization": "Bearer " + token}) as client:
         yield client, calls, token
     adapter.client.close()
+
+
+@pytest.mark.parametrize("status,body,expected", [(204, "", 200), (200, "Ok.", 200), (200, "Fails.", 503), (403, "", 503)])
+def test_engine_login(server, monkeypatch, status, body, expected):
+    def handle(request):
+        if request.url.path.endswith("/login"):
+            return httpx.Response(status, text=body, headers={"Set-Cookie": "SID=test; Path=/"})
+        assert "SID=test" in request.headers["cookie"]
+        if request.url.path.endswith("/version"):
+            return httpx.Response(200, text="v5.3.1")
+        if "/torrents/" in request.url.path:
+            return httpx.Response(200, json=[])
+        return httpx.Response(200, json=dict(dl_info_speed=0, up_info_speed=0, dl_info_data=0, up_info_data=0))
+
+    adapter = QBittorrent(dict(port=8081, username="user", password="secret"), httpx.MockTransport(handle))
+    monkeypatch.setattr(app, "engine", adapter)
+    try:
+        assert server[0].get("/api/v1/transfers").status_code == expected
+    finally:
+        adapter.client.close()
 
 
 def test_keys(server):

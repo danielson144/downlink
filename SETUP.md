@@ -31,6 +31,10 @@ First test with a small, legal, non-private torrent added paused. Verify the sel
 
 ## Keys and recovery
 
+If using a [portable qBittorrent profile](https://github.com/qbittorrent/wiki/blob/master/How-to-use-portable-mode.md), keep the executable and its adjacent profile directory together, outside the repository. Include the profile in protected backups. A Windows boot task can launch the executable with its containing directory as the working directory and a limited account. The dashboard and engine are independent processes. Start the engine first when troubleshooting. After a dashboard restart the browser reconnects automatically.
+
+For private tracker use, confirm the exact client and version with the tracker before submission. Disabling DHT, local discovery and peer exchange limits peer discovery for public magnets without trackers. Check the engine's discovery settings if metadata never arrives.
+
 ~~~powershell
 .\.venv\Scripts\python.exe manage.py list
 .\.venv\Scripts\python.exe manage.py issue dashboard

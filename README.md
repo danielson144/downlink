@@ -8,7 +8,7 @@ Follow [Setup](SETUP.md) to configure a dedicated engine and authorized folders,
 
 The dashboard streams transfer progress and speeds, filters and sorts the queue, and shows local seeding metrics, storage and recent Downlink actions. You can pause, resume, recheck and remove a transfer while retaining its data. No migration, file deletion, automatic organization or third-party integration is included.
 
-This is an early build. The adapter has been tested against a simulated WebUI. Validate it with a dedicated local qBittorrent 5.x instance and authorized test content before relying on it. Check your tracker's current client rules independently. Local statistics cannot establish tracker credit.
+This is an early build. Local integration tests with qBittorrent 5.3.1 verified authenticated access, paused submission, duplicate rejection, file rechecking, resume, pause and removal with data retained. These checks used private trackerless test files. External transfers and tracker compatibility remain unverified. Check your tracker's current client rules independently. Local statistics cannot establish tracker credit.
 
 ## Project guides
 

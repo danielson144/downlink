@@ -20,7 +20,7 @@ class QBittorrent:
                 for _ in range(2):
                     if not self.ready:
                         login = self.client.post("auth/login", data=self.auth)
-                        if login.text.strip() != "Ok.":
+                        if login.status_code != 204 and not (login.status_code == 200 and login.text.strip() == "Ok."):
                             raise HTTPException(503, "Check WebUI credentials and access settings.")
                         version = self.client.get("app/version").raise_for_status().text
                         if not version.strip().lstrip("v").startswith("5."):

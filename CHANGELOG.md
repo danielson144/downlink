@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 · 2026-12-12
+
+- Added support for qBittorrent 5.3.1 login responses with HTTP 204 and retained support for older success responses.
+- Isolated test imports from the installed engine configuration. Verified the transfer lifecycle against a local engine using generated trackerless content.
+
 ## 0.1.0 · 2026-12-12
 
 - Added Windows launcher, local configuration, SQLite keys and action history.

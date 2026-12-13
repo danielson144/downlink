@@ -28,8 +28,21 @@
 <div><span id="disk">Storage</span></div>
 </section>
 <section id="queue">
-<div class="tools"><div id="filters"></div><input type="search" placeholder="Search transfers" aria-label="Search transfers" id="search">
-<select id="sort" aria-label="Sort transfers"><option value="added">Latest first</option><option value="name">Filename</option><option value="progress">Progress</option><option value="download">Download speed</option><option value="upload">Upload speed</option></select></div>
+<div class="tools">
+<div id="filters" role="group" aria-label="Transfer views">
+<button data-filter="All">All <span></span></button>
+<button data-filter="Downloading" title="Downloading"><i data-icon="down"></i><span class="viewLabel">Downloading</span><span></span></button>
+<button data-filter="Seeding" title="Seeding"><i data-icon="up"></i><span class="viewLabel">Seeding</span><span></span></button>
+</div>
+<button id="findTransfers" aria-label="Search transfers" title="Search transfers" aria-expanded="false" aria-controls="search"><i data-icon="search"></i></button>
+<button id="options" aria-label="Filter and sort" title="Filter and sort" aria-expanded="false" aria-controls="viewOptions"><i data-icon="tune"></i></button>
+</div>
+<input hidden type="search" placeholder="Search transfers" aria-label="Search transfers" id="search">
+<div id="viewOptions" hidden>
+<div id="moreFilters" role="group" aria-label="More transfer views"></div>
+<label>Sort by <select id="sort" aria-label="Sort transfers"><option value="added">Latest first</option><option value="name">Filename</option><option value="progress">Progress</option><option value="download">Download speed</option><option value="upload">Upload speed</option></select></label>
+</div>
+<button id="clearView" hidden><span></span><i data-icon="close"></i></button>
 <div class="panel"><div class="grid labels"><span>Filename</span><span>Progress</span><span>Speed</span><span>ETA</span></div><div id="rows"></div></div>
 <section id="inspect" class="panel" hidden></section></section>
 <section class="panel pad" id="history" hidden><input id="find" type="search" placeholder="Search recent actions" aria-label="Search history"><div id="log"></div></section>

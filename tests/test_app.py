@@ -206,7 +206,7 @@ def test_browser(server):
             assert page.locator(".capacityBar").evaluate(
                 "el => Math.abs(el.firstChild.offsetWidth - el.offsetWidth / 4) < 1")
             page.screenshot(path=".local/desktop.png")
-            # Include Completed alongside the four permanent filters, as on a seeding phone.
+            # Include a seeding transfer for both the primary and secondary views.
             page.evaluate("items.push({...items[0],id:'other',status:'Seeding',progress:1});render()")
             for width in [1024, 768, 620, 430, 390, 360, 320]:
                 page.set_viewport_size({"width": width, "height": 844})
@@ -219,8 +219,11 @@ def test_browser(server):
                         && right.height > 0 && Math.abs(right.width / bar.getBoundingClientRect().width - .75) < .001
                         && getComputedStyle(free).backgroundColor === 'rgb(190, 162, 255)'
                 }"""), width
-                assert page.locator("#filters button").count() == 5
-                assert page.locator("nav button,#filters button,.actions button,.tabs button,#add").evaluate_all(
+                assert page.locator("#filters button").count() == 3
+                assert page.locator(".tools").bounding_box()["height"] <= 46
+                expect(page.locator("#search")).to_be_hidden()
+                expect(page.locator("#viewOptions")).to_be_hidden()
+                assert page.locator("nav button,.tools button,.actions button,.tabs button,#add").evaluate_all(
                     "buttons => buttons.every(b => b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight)"
                 ), width
                 if width <= 620:
@@ -248,7 +251,18 @@ def test_browser(server):
                     expect(page.locator("#sourceFields")).to_be_visible()
                     expect(page.locator("#start")).to_be_disabled()
                     page.click("#close")
+            page.click("[data-filter=Downloading] svg")
+            expect(page.locator(".row")).to_have_count(1)
+            page.click("#findTransfers")
+            page.fill("#search", "no matches")
+            expect(page.locator(".row")).to_have_count(0)
+            page.keyboard.press("Escape")
+            expect(page.locator(".row")).to_have_count(1)
+            page.click("#options")
+            page.select_option("#sort", "name")
             page.click("[data-filter=Completed]")
+            expect(page.locator("#clearView")).to_contain_text("Completed (1)")
+            expect(page.locator("#viewOptions")).to_be_hidden()
             expect(page.locator(".row")).to_have_count(1)
             expect(page.locator(".row")).to_contain_text("Seeding")
             page.click("[data-filter=All]")

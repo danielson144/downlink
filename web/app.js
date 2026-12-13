@@ -7,6 +7,8 @@ if(moveyUrl){
   $('movey').hidden=false
 }
 const paths = {
+  search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
+  tune:'M3 7h5m4 0h9M3 17h9m4 0h5M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M16 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   peers:'M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3a5 5 0 0 1 5 5v1',
   seeds:'M4 19h16M12 16V4m-5 5 5-5 5 5M3 13v6m18-6v6',
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
@@ -181,12 +183,20 @@ function mobileStats(t){
 }
 function render(){
   if($('queue').hidden) return
-  $('filters').hidden=page==='Seeding'
-  const choices=['All','Downloading','Seeding','Paused','Completed','Error','Queued','Checking','Moving']
-  const filters=choices.map(f=>[f,items.filter(t=>match(t,f)).length]).filter(([f,n],i)=>i<4||n||filter===f)
-  const buttons=filters.map(([f,n])=>'<button data-filter="'+f+'" class="'+(filter===f?'on':'')+'">'+f+' ('+n+')</button>').join('')
-  if($('filters').innerHTML!==buttons) $('filters').innerHTML=buttons
   const field=$('sort').value
+  const seeding=page==='Seeding'
+  $('filters').hidden=$('moreFilters').hidden=seeding
+  $('options').classList.toggle('custom',field!=='added')
+  const extra=$('moreFilters').querySelector('[data-filter="'+filter+'"]')
+  $('clearView').hidden=seeding || !extra || !$('viewOptions').hidden
+  for(const button of viewButtons){
+    const view=button.dataset.filter
+    const count=items.filter(t=>match(t,view)).length
+    button.lastElementChild.textContent=count
+    button.setAttribute('aria-label',view+' ('+count+')')
+    button.setAttribute('aria-pressed',String(view===filter))
+    if(button===extra)$('clearView').firstElementChild.textContent=view+' ('+count+')'
+  }
   const list=items.filter(t=>match(t,page==='Seeding'?'Seeding':filter)&&[t.name,t.category,t.tags].join(' ').toLowerCase().includes($('search').value.toLowerCase()))
   list.sort((a,b)=>field==='name'?a.name.localeCompare(b.name):b[field]-a[field])
   const focus=document.activeElement.dataset.key
@@ -250,7 +260,37 @@ $('rows').onclick=e=>{
   tab='Overview';fileRows=[];render()
   if(selected) $('inspect').scrollIntoView({block:'nearest'})
 }
-$('filters').onclick=e=>{if(e.target.dataset.filter){filter=e.target.dataset.filter;render()}}
+$('moreFilters').innerHTML=['Paused','Completed','Error','Queued','Checking','Moving']
+  .map(view=>'<button data-filter="'+view+'">'+view+' <span></span></button>').join('')
+const viewButtons=document.querySelectorAll('[data-filter]')
+function reveal(control,open){
+  $(control).setAttribute('aria-expanded',String(open))
+  $($(control).getAttribute('aria-controls')).hidden=!open
+}
+function chooseView(view){
+  filter=view
+  reveal('options',false)
+  render()
+  const active=$('filters').querySelector('[aria-pressed=true]')
+  ;(active||$('clearView')).focus({preventScroll:true})
+}
+viewButtons.forEach(button=>button.onclick=()=>chooseView(button.dataset.filter))
+$('clearView').onclick=()=>chooseView('All')
+$('options').onclick=()=>{
+  reveal('options',$('viewOptions').hidden)
+  render()
+}
+$('findTransfers').onclick=()=>{
+  const open=$('search').hidden
+  reveal('findTransfers',open)
+  if(open)$('search').focus()
+  else {$('search').value='';render()}
+}
+$('queue').addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return
+  if(!$('viewOptions').hidden){$('options').click();$('options').focus()}
+  else if(!$('search').hidden){$('findTransfers').click();$('findTransfers').focus()}
+})
 $('sort').value=localStorage.order||'added'
 $('sort').onchange=()=>{localStorage.order=$('sort').value;render()}
 $('search').oninput=render
@@ -260,6 +300,8 @@ function showHistory(){
 $('find').oninput=showHistory
 document.querySelectorAll('nav button').forEach(btn=>btn.onclick=async()=>{
   page=btn.dataset.page
+  reveal('options',false)
+  if(!$('search').value)reveal('findTransfers',false)
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b===btn))
   $('heading').textContent=page
   $('movey').hidden=!moveyUrl || !['Transfers','Seeding'].includes(page)

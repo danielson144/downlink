@@ -166,6 +166,12 @@ def test_browser(server):
             assert page.url == url + "/"
             page.fill("#magnet", MAGNET)
             page.click("#start")
+            expect(page.locator("#inspect")).to_be_visible()
+            page.click(".row")
+            expect(page.locator("#inspect")).to_be_hidden()
+            assert page.url == url + "/"
+            page.reload()
+            expect(page.locator(".row")).to_have_attribute("aria-expanded", "false")
             page.click(".row")
             page.click("[data-action=pause]")
             expect(page.locator(".row")).to_contain_text("Paused")
@@ -189,6 +195,11 @@ def test_browser(server):
             page.reload()
             expect(page.locator("html")).to_have_class("violet")
             expect(page.locator(".row")).to_be_visible()
+            ticket = server[0].post("/api/v1/launch", files={"file": ("test.torrent", torrent())}).json()["ticket"]
+            page.goto(url + "/#review=" + ticket)
+            expect(page.locator("#preview")).to_contain_text("Sample.iso")
+            assert page.url == url + "/"
+            page.click("#close")
             page.goto(url + "/panel.html")
             expect(page.locator("#drop")).to_be_enabled()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -257,3 +268,27 @@ def test_browser(server):
     finally:
         host.should_exit = True
         thread.join(5)
+
+
+def test_launcher(server):
+    client, calls, _ = server
+    headers = {"Authorization": "Bearer " + manage.issue("launcher", "launch")}
+    assert client.get("/api/v1/transfers", headers=headers).status_code == 403
+    files = {"file": ("test.torrent", torrent())}
+    data = client.post("/api/v1/launch", headers=headers, files=files).json()
+    assert list(data) == ["ticket"] and not calls
+    assert client.post("/api/v1/preview", data=data).json()["name"] == "Sample.iso"
+    assert client.post("/api/v1/transfers", data=dict(data, destination="Local")).status_code == 202
+    assert client.post("/api/v1/preview", data=data).status_code == 410
+    link = client.post("/api/v1/launch", data={"magnet": MAGNET, "quick": True}).json()
+    assert "ticket" in link
+    assert client.post("/api/v1/launch/cancel", data=link).is_success
+    assert client.post("/api/v1/preview", data=link).status_code == 410
+    assert client.post("/api/v1/launch", files=files, data={"quick": True}).status_code == 409
+
+
+def test_quick_file(server, tmp_path):
+    client, calls, _ = server
+    result = client.post("/api/v1/launch", files={"file": ("sample.torrent", torrent())}, data={"quick": True})
+    assert "id" in result.json()
+    assert str(tmp_path).encode() in calls[-1][1]

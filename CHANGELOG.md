@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4 · 2026-12-12
+
+- Click the selected transfer or seeding row again to collapse details and clear its link.
+- Added an optional Windows launcher for torrent files and magnet links.
+
 ## 0.1.3 Â· 2026-12-12
 
 - Added Launchpad links to open the add dialog and receive a dropped torrent for authenticated preview and confirmation.

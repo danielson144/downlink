@@ -84,14 +84,16 @@ function graph(id,field){
   const points=sample.map((s,i)=>[140*i/Math.max(1,sample.length-1),40-38*s[field]/max].join(',')).join(' ')
   $(id).innerHTML=sample.length<2?'':'<polygon points="0,42 '+points+' 140,42" fill="currentColor" opacity=".14"/><polyline points="'+points+'" stroke="currentColor" stroke-width="2" fill="none"/>'
 }
-let launchpadFile
+let launchpadFile, reviewTicket
 function syncAddButton(){
   $('add').disabled=!online||!volumes.some(v=>v.free!=null)
-  if(location.hash!=='#add') return
+  const launch = /^#review=([a-f0-9]{64})$/.exec(location.hash)
+  if(!launch && location.hash!=='#add') return
   if(!write) return warn('Adding torrents requires a write key.')
   if(!$('add').disabled && !$('modal').open){
     history.replaceState(null,'',location.pathname)
     selected=''
+    reviewTicket=launch?.[1]
     openAdd(launchpadFile)
     launchpadFile=undefined
   }
@@ -145,7 +147,7 @@ function render(){
   const focus=document.activeElement.dataset.key
   $('rows').innerHTML=list.map(t=>{
     const seed=t.status==='Seeding'
-    return '<button class="grid row '+(selected===t.id?'selected':'')+'" data-key="'+esc(t.id)+'"><span><b>'+esc(t.name)+'</b><small>'+bytes(t.size)+' · '+esc(t.status)+'</small></span><span>'+percent(t.progress)+bar(t.progress)+'</span><span><em class="'+(seed?'seed':'')+'">'+(seed?'↑':'↓')+'</em> '+bytes(seed?t.upload:t.download)+'/s</span><span>'+duration(t.eta)+'</span></button>'
+    return '<button class="grid row '+(selected===t.id?'selected':'')+'" aria-controls="inspect" aria-expanded="'+(selected===t.id)+'" data-key="'+esc(t.id)+'"><span><b>'+esc(t.name)+'</b><small>'+bytes(t.size)+' · '+esc(t.status)+'</small></span><span>'+percent(t.progress)+bar(t.progress)+'</span><span><em class="'+(seed?'seed':'')+'">'+(seed?'↑':'↓')+'</em> '+bytes(seed?t.upload:t.download)+'/s</span><span>'+duration(t.eta)+'</span></button>'
   }).join('')||'<div class="empty"><h2>'+(online?(items.length?'No matching transfers':'No transfers yet'):'Waiting for the engine')+'</h2>'+(online?(items.length?'Change the search or filter.':write?'Drop a .torrent file or add a magnet link.':'Your transfers will appear here.'):'Live transfers will appear when connected.')+'</div>'
   if(focus) document.querySelector('[data-key="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true})
   const row=list.find(t=>t.id===selected)
@@ -190,10 +192,10 @@ $('inspect').onclick=async e=>{
 $('rows').onclick=e=>{
   const row=e.target.closest('button')
   if(!row) return
-  selected=row.dataset.key
-  history.replaceState(null,'','#'+selected)
+  selected=selected===row.dataset.key?'':row.dataset.key
+  history.replaceState(null,'',selected?'#'+selected:location.pathname+location.search)
   tab='Overview';fileRows=[];render()
-  $('inspect').scrollIntoView({block:'nearest'})
+  if(selected) $('inspect').scrollIntoView({block:'nearest'})
 }
 $('filters').onclick=e=>{if(e.target.dataset.filter){filter=e.target.dataset.filter;render()}}
 $('sort').value=localStorage.order||'added'
@@ -226,7 +228,8 @@ $('accent').onchange=$('compact').onchange=appearance
 appearance()
 function source(){
   const body=new FormData()
-  if(currentFile) body.append('file',currentFile)
+  if(reviewTicket) body.append('ticket',reviewTicket)
+  else if(currentFile) body.append('file',currentFile)
   else body.append('magnet',$('magnet').value.trim())
   return body
 }
@@ -235,7 +238,7 @@ async function preview(){
   $('problem').textContent=''
   $('preview').textContent=''
   $('start').disabled=true
-  if(!currentFile&&!$('magnet').value.trim())return
+  if(!reviewTicket&&!currentFile&&!$('magnet').value.trim())return
   try{
     const meta=await api('preview',source())
     if(version!==previewVersion)return
@@ -245,6 +248,7 @@ async function preview(){
 }
 function openAdd(file){
   $('submit').reset()
+  $('file').closest('label').hidden=$('magnet').closest('label').hidden=!!reviewTicket
   currentFile=file
   $('destination').innerHTML=volumes.map(v=>'<option '+(v.free==null?'disabled':'')+' value="'+esc(v.label)+'">'+esc(v.label)+' · '+bytes(v.free)+' free</option>').join('')
   $('destination').selectedIndex=0
@@ -254,7 +258,13 @@ function openAdd(file){
 }
 $('add').onclick=()=>openAdd()
 $('close').onclick=()=>$('modal').close()
-$('modal').onclose=()=>{previewVersion++;currentFile=null;$('submit').reset();$('preview').textContent=''}
+$('modal').onclose=()=>{
+  if(reviewTicket){
+    api('launch/cancel',source()).catch(()=>{})
+    reviewTicket=undefined
+  }
+  previewVersion++;currentFile=null;$('submit').reset();$('preview').textContent=''
+}
 $('file').onchange=()=>{currentFile=$('file').files[0];$('magnet').value='';preview()}
 $('magnet').oninput=()=>{currentFile=null;$('file').value='';preview()}
 $('paused').onchange=()=>{$('start').textContent=$('paused').checked?'Add paused':'Start download'}
@@ -274,6 +284,7 @@ $('submit').onsubmit=async e=>{
   $('start').disabled=true
   try{
     const result=await api('transfers',body)
+    reviewTicket=undefined
     selected=result.id
     history.replaceState(null,'','#'+selected)
     tab='Overview';fileRows=[];filter='All';$('search').value=''
@@ -308,4 +319,5 @@ if(location.hash==='#drop' && window.opener){
   // This signal contains no file, login state or credentials.
   sender.postMessage('downlink:ready','*')
 }
+window.addEventListener('hashchange',()=>{if(connected)syncAddButton()})
 if(key)connect()

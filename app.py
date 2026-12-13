@@ -1,5 +1,6 @@
 import asyncio
 import json
+import secrets
 import shutil
 import time
 from pathlib import Path
@@ -22,6 +23,8 @@ engine = QBittorrent(config) if config else None
 destinations = config.get("destinations", {})
 pending = {}
 submit_lock = Lock()
+launch_lock = Lock()
+launches = {}
 bearer = HTTPBearer(auto_error=False)
 
 
@@ -30,6 +33,10 @@ def authorize(request: Request, token: Annotated[HTTPAuthorizationCredentials | 
     if not keys:
         raise HTTPException(401, "Enter a valid Downlink access key.")
     scope = keys[0]["scope"]
+    if scope == "launch":
+        if request.method != "POST" or request.url.path != "/api/v1/launch":
+            raise HTTPException(403, "Launcher credentials are restricted to Windows handoff.")
+        return token.credentials
     if request.method != "GET" and scope != "write":
         raise HTTPException(403, "This key is read-only.")
     request.state.scope = scope
@@ -114,9 +121,51 @@ def details(key: str):
     return {**lookup(key), "files": engine.files(key)}
 
 
-def preview(magnet: str = Form(""), file: UploadFile | None = None):
+def parse_upload(magnet, file):
     content = file.file.read() if file else None
     return parse(magnet.strip(), content), magnet.strip(), content
+
+
+def prune_launches():
+    now = time.monotonic()
+    for key in [key for key, (deadline, _) in launches.items() if deadline <= now]:
+        del launches[key]
+
+
+@app.post("/api/v1/launch")
+def launch(magnet: str = Form(""), file: UploadFile | None = None, quick: bool = Form(False)):
+    """Stage a Windows selection in memory. Only local files support opt-in quick add."""
+    source = parse_upload(magnet, file)
+    if quick and file and not magnet:
+        if not destinations:
+            raise HTTPException(409, "No default destination configured.")
+        return add(next(iter(destinations)), False, source, "")
+    ticket = secrets.token_hex(32)
+    with launch_lock:
+        prune_launches()
+        if len(launches) >= 16:
+            raise HTTPException(429, "Too many pending reviews. Finish a review or wait ten minutes.")
+        launches[ticket] = (time.monotonic() + 600, source)
+    return {"ticket": ticket}
+
+
+def preview(magnet: str = Form(""), file: UploadFile | None = None, ticket: str = Form("")):
+    if not ticket:
+        return parse_upload(magnet, file)
+    if file or magnet:
+        raise HTTPException(422, "Choose only one source.")
+    with launch_lock:
+        prune_launches()
+        if ticket not in launches:
+            raise HTTPException(410, "This review expired or was used. Open the file or link again.")
+        return launches[ticket][1]
+
+
+@app.post("/api/v1/launch/cancel")
+def cancel_launch(ticket: str = Form()):
+    with launch_lock:
+        launches.pop(ticket, None)
+    return {"cancelled": True}
 
 
 @app.post("/api/v1/preview")
@@ -125,7 +174,7 @@ def inspect(source=Depends(preview)):
 
 
 @app.post("/api/v1/transfers", status_code=202)
-def add(destination: str = Form(), paused: bool = Form(False), source=Depends(preview)):
+def add(destination: str = Form(), paused: bool = Form(False), source=Depends(preview), ticket: str = Form("")):
     info, magnet, content = source
     with submit_lock:
         space = storage(destination)
@@ -139,6 +188,12 @@ def add(destination: str = Form(), paused: bool = Form(False), source=Depends(pr
             del pending[old]
         if key in pending or any(t["id"] == key for t in connected().transfers()):
             raise HTTPException(409, "Transfer already submitted.")
+        if ticket:
+            with launch_lock:
+                prune_launches()
+                if ticket not in launches:
+                    raise HTTPException(410, "Review expired. Open the file or link again.")
+                del launches[ticket]
         engine.submit(destinations[destination], magnet, content, paused)
         pending[key] = now + 30
         audit(info["name"], "Submitted paused" if paused else "Submitted")

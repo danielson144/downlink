@@ -59,3 +59,11 @@ The browser test requires Microsoft Edge. It runs a temporary loopback server, u
 Stop the foreground launcher first. Run .\Install-Startup.ps1 once in elevated Windows PowerShell under the account used for setup. This registers and starts the limited Downlink Dashboard task with a boot trigger, no runtime limit and one-minute crash retries. S4U avoids storing a password and does not provide network credentials for UNC shares. Use local storage with this mode.
 
 Check with Get-ScheduledTask -TaskName 'Downlink Dashboard'. Restart with Stop-ScheduledTask followed by Start-ScheduledTask using the same task name after configuration or code changes. Remove with Stop-ScheduledTask and Unregister-ScheduledTask. The installer leaves DNS and the reverse proxy separate. Both downlink and downlink.home.arpa are accepted hostnames.
+
+## Optional Windows file and magnet handler
+
+On the dashboard host, confirm that http://downlink/ opens your dashboard and the API listens on loopback port 8798. Use the default Downlink data directory. Run `.\windows\Install-Launcher.ps1` as your Windows account. Supply `-LucentPath` with the full path to Lucent's executable to prefer it over your default browser. The installer compiles with the Windows .NET Framework compiler and protects the launcher credential with current-user DPAPI.
+
+In Windows Default apps, choose Downlink for .torrent and MAGNET. Double-click a local v1 torrent file or follow a BTIH magnet to review it. Sign in with write access if prompted. Open **Downlink Settings** from Start to enable instant starts for files in the first configured destination. Magnets always require review. If a review expires, open the source again.
+
+To uninstall, select a different default for both types first, then run `.\windows\Install-Launcher.ps1 -Remove`. This revokes the launcher key and removes the launcher and its registrations. Browser and quick-start preferences remain. The installer leaves protected Windows user choices alone.

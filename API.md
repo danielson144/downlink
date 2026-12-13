@@ -12,7 +12,7 @@ All examples use the base /api/v1. Send Authorization: Bearer <key> on each requ
 | GET | /events | Authenticated SSE. Each data event replaces the transfer snapshot or reports detail. |
 | POST | /preview | Multipart file or form magnet. Returns id, name, size and files. Magnet size is null. |
 | POST | /transfers | Same input plus destination label and optional paused boolean. Returns 202 and id. |
-| POST | /transfers/{id}/actions/{action} | pause, resume, recheck or remove. Removal requires ?confirm=true and keeps files. |
+| POST | /transfers/{id}/actions/{action} | pause, resume, recheck, remove or delete. Both remove and delete require ?confirm=true. Remove keeps files. Delete asks qBittorrent to delete the downloaded data, including partial files. |
 | POST | /transfers/{id}/files/{index}?value=6 | Set priority. 0 skips, 1 normal, 6 high, 7 maximum. |
 
 Transfers carry id, name, status, progress (0–1), size, download, upload, eta (seconds or null), ratio, seeds, peers, seconds (seeding), category, tags, downloaded, uploaded, added, completed and destination. Timestamps are Unix seconds. Ratio and time are local engine measurements.

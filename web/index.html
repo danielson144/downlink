@@ -66,6 +66,14 @@
 <p id="deviceMessage" role="status"></p>
 </section></section>
 </main></div>
+<dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deleteName deleteWarning">
+<h2 id="deleteTitle">Delete torrent and files?</h2>
+<p id="deleteName"></p>
+<small id="deletePath"></small>
+<p id="deleteWarning">This stops seeding and deletes the downloaded files, including partial downloads. Check any seeding requirements first.</p>
+<p id="deleteError" role="alert"></p>
+<footer><button id="cancelDelete" autofocus>Cancel</button><button id="confirmDelete">Delete torrent and files</button></footer>
+</dialog>
 <dialog id="modal" aria-labelledby="addTitle"><form id="submit">
 <header><h2 id="addTitle" tabindex="-1" autofocus><i data-icon="down"></i>Add torrent</h2><button type="button" id="close" aria-label="Close"><i data-icon="close"></i></button></header>
 <div id="modalBody">

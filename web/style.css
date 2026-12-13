@@ -125,6 +125,13 @@ p:not(:empty){margin:10px 0}
 #settings{max-width:650px}
 #settings h2:not(:first-child){margin-top:28px}
 dialog{width:min(550px,94%);padding:clamp(16px,4vw,24px);color:inherit;box-shadow:0 24px 80px #0007}
+[data-action=delete],#deleteError{color:#ff9999}
+#deleteDialog{width:min(440px,94%);overflow-wrap:anywhere}
+#deleteName{font-weight:600}
+#deleteWarning{font-size:14px;color:#cfd6e0}
+#deleteDialog footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}
+#confirmDelete{background:#ff9090;color:#260508;border-color:transparent;font-weight:600}
+@media(max-width:420px){#deleteDialog button{width:100%}}
 dialog::backdrop{background:#030609bb;backdrop-filter:blur(4px)}
 #submit{display:flex;flex-direction:column;max-height:calc(100vh - 100px);max-height:calc(100dvh - 100px)}
 #submit>header,#start{flex:none}

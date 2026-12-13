@@ -27,7 +27,7 @@ Save the displayed key in a password manager. A named key is shown only once. Th
 
 Open http://127.0.0.1:8798/ and paste the Downlink key. Trust this browser saves the key in local storage. Otherwise it lives in session storage. Use only a trusted profile. Disconnect clears browser storage for this key but does not revoke it.
 
-First test with a small, legal, non-private torrent added paused. Verify the selected path and stopped state in the engine, then resume. Check progress, pause, restart Downlink and confirm the same transfer remains visible. Verify removal retains the files. If a submission times out, inspect the engine before retrying.
+First test with a small, legal, non-private torrent added paused. Verify the selected path and stopped state in the engine, then resume. Check progress, pause, restart Downlink and confirm the same transfer remains visible. Test Delete only on disposable data. It requests deletion of the torrent and its downloaded files. If a submission times out, inspect the engine before retrying.
 
 ## Keys and recovery
 

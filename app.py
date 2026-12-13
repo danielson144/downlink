@@ -254,12 +254,17 @@ def add(destination: str = Form(), paused: bool = Form(False), source=Depends(pr
 
 
 @app.post("/api/v1/transfers/{key}/actions/{action}")
-def act(key: str, action: Literal["pause", "resume", "recheck", "remove"], confirm: bool = False):
+def act(key: str, action: Literal["pause", "resume", "recheck", "remove", "delete"], confirm: bool = False):
+    if action == "delete" and not confirm:
+        raise HTTPException(409, "Confirm deletion of the torrent and downloaded files.")
     if action == "remove" and not confirm:
         raise HTTPException(409, "Confirm removal. Files will be kept.")
     row = lookup(key)
     engine.action(key, action)
-    audit(row["name"], action)
+    if action in ("remove", "delete"):
+        with submit_lock:
+            pending.pop(key, None)
+    audit(row["name"], "Requested torrent and file deletion" if action == "delete" else action)
     return {"id": key}
 
 

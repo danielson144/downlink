@@ -82,10 +82,10 @@ class QBittorrent:
             self.request("torrents/add", data={**data, "urls": magnet})
 
     def action(self, key, action):
-        method = {"pause": "stop", "resume": "start", "recheck": "recheck", "remove": "delete"}[action]
+        method = {"pause": "stop", "resume": "start", "recheck": "recheck", "remove": "delete", "delete": "delete"}[action]
         data = {"hashes": key}
-        if action == "remove":
-            data["deleteFiles"] = "false"
+        if method == "delete":
+            data["deleteFiles"] = "true" if action == "delete" else "false"
         self.request("torrents/" + method, data=data)
 
     def priority(self, key, index, priority):

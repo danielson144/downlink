@@ -269,7 +269,7 @@ function render(){
 }
 function inspect(t){
   const paused=t.status==='Paused'
-  const actions=write?'<div class="actions"><button data-action="'+(paused?'resume':'pause')+'">'+(paused?'Resume':'Pause')+'</button><button data-action="recheck">Recheck</button><button data-action="remove">Remove</button></div>':''
+  const actions=write?'<div class="actions"><button data-action="'+(paused?'resume':'pause')+'">'+(paused?'Resume':'Pause')+'</button><button data-action="recheck">Recheck</button><button data-action="delete">Delete</button></div>':''
   const imports=moveyUrl && t.progress===1 && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(t.id)
     ? '<a class="movey transfer-imports" target="_blank" rel="noopener noreferrer" href="'+moveyUrl+'#transfer='+t.id+'">View imports in Movey ↗</a>' : ''
   const summary='<article><h2>'+esc(t.name)+'</h2><p class="muted">'+bytes(t.size)+' · '+esc(t.status)+' · '+percent(t.progress)+'</p>'+bar(t.progress)+imports+actions+'</article>'
@@ -302,11 +302,42 @@ $('inspect').onclick=async e=>{
   const {action,tab:choice}=e.target.dataset
   if(choice){tab=choice; render(); if(tab==='Files') loadFiles()}
   if(!action) return
-  if(action==='remove'&&!confirm('Remove this torrent from the engine and keep its files? Check any tracker seeding obligations first. Local ratio does not confirm tracker credit.')) return
+  if(action==='delete'){
+    const transfer=items.find(t=>t.id===selected)
+    if(!transfer)return
+    $('deleteName').textContent=transfer.name
+    $('deletePath').textContent=transfer.destination
+    $('deleteError').textContent=''
+    $('deleteDialog').dataset.id=transfer.id
+    $('deleteDialog').showModal()
+    return
+  }
   try{
-    await api('transfers/'+selected+'/actions/'+action+(action==='remove'?'?confirm=true':''),{})
+    await api('transfers/'+selected+'/actions/'+action,{})
     update(await api('transfers'))
   }catch(err){warn(err.message)}
+}
+$('cancelDelete').onclick=()=>$('deleteDialog').close()
+$('deleteDialog').oncancel=e=>{if($('confirmDelete').disabled)e.preventDefault()}
+$('confirmDelete').onclick=async()=>{
+  const dialog=$('deleteDialog')
+  const id=dialog.dataset.id
+  $('confirmDelete').disabled=$('cancelDelete').disabled=true
+  try{
+    await api('transfers/'+id+'/actions/delete?confirm=true',{})
+    dialog.close()
+    if(selected===id){
+      selected='';tab='Overview';fileRows=[]
+      history.replaceState(null,'',location.pathname+location.search)
+    }
+    update(await api('transfers'))
+    refreshStorage()
+  }catch(err){
+    if(dialog.open)$('deleteError').textContent=err.message
+    else warn(err.message)
+  }finally{
+    $('confirmDelete').disabled=$('cancelDelete').disabled=false
+  }
 }
 $('rows').onclick=e=>{
   const row=e.target.closest('button')

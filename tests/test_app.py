@@ -129,6 +129,9 @@ def test_storage_and_submission(server, tmp_path):
     path = "/api/v1/transfers/" + KEY
     assert "passkey" not in client.get(path).text
     assert client.post(path + "/files/0?value=6").status_code == 200
+    assert client.post(path + "/actions/delete").status_code == 409
+    assert client.post("/api/v1/transfers/all/actions/delete?confirm=true").status_code == 404
+    assert not any(method == "delete" for method, _ in calls)
     assert client.post(path + "/actions/remove").status_code == 409
     assert client.post(path + "/actions/remove?confirm=true").status_code == 200
     assert b"deleteFiles=false" in calls[-1][1]
@@ -191,6 +194,10 @@ def test_browser(server, monkeypatch):
             expect(page.locator(".sources")).to_contain_text("2 connected / 31 total")
             expect(page.locator(".sources")).to_contain_text("Downloading from: 2 peers")
             expect(page.locator("#inspect")).to_contain_text("2 peers (1 seeder)")
+            page.click("[data-action=delete]")
+            expect(page.locator("#deleteName")).to_contain_text("Sample <video>")
+            page.click("#cancelDelete")
+            assert not any(path == "delete" for path, _ in calls)
             page.click("[data-action=pause]")
             expect(page.locator(".row")).to_contain_text("Paused")
             expect(page.locator(".sources")).to_have_count(0)
@@ -347,6 +354,15 @@ def test_browser(server, monkeypatch):
             expect(review.locator("#preview")).to_contain_text("Sample.iso")
             review.click("#close")
             assert sum(method == "add" for method, _ in calls) == before + 2
+            review.click(".row[data-key='" + KEY + "']")
+            review.set_viewport_size({"width": 320, "height": 568})
+            review.click("[data-action=delete]")
+            expect(review.locator("#confirmDelete")).to_be_in_viewport(ratio=1)
+            review.click("#confirmDelete")
+            expect(review.locator("#deleteDialog")).to_be_hidden()
+            expect(review.locator("#inspect")).to_be_hidden()
+            deletes = [parse_qs(body.decode()) for path, body in calls if path == "delete"]
+            assert deletes == [{"hashes": [KEY], "deleteFiles": ["true"]}]
             monkeypatch.setattr(devices, "network", True)
             monkeypatch.setattr(devices, "identify", lambda request: "adapter-a")
             page.evaluate("sessionStorage.clear()")

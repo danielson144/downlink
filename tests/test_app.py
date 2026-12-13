@@ -198,9 +198,15 @@ def test_browser(server):
             page.click("[data-tab=Files]")
             expect(page.locator("#inspect")).to_contain_text("Sample.iso")
             page.screenshot(path=".local/desktop.png")
-            for width in [1024, 768, 390, 320]:
+            # Include Completed alongside the four permanent filters, as on a seeding phone.
+            page.evaluate("items.push({...items[0],id:'other',status:'Seeding',progress:1});render()")
+            for width in [1024, 768, 620, 430, 390, 360, 320]:
                 page.set_viewport_size({"width": width, "height": 844})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+                assert page.locator("#filters button").count() == 5
+                assert page.locator("nav button,#filters button,.actions button,.tabs button,#add").evaluate_all(
+                    "buttons => buttons.every(b => b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight)"
+                ), width
                 if width == 390:
                     page.screenshot(path=".local/mobile.png", full_page=True)
                     assert page.locator("#add").bounding_box()["y"] < page.locator("#inspect").bounding_box()["y"]
@@ -208,6 +214,10 @@ def test_browser(server):
                     page.set_input_files("#file", {"name":"test.torrent", "mimeType":"application/x-bittorrent", "buffer":torrent()})
                     expect(page.locator("#preview")).to_contain_text("Sample.iso")
                     page.click("#close")
+            page.click("[data-filter=Completed]")
+            expect(page.locator(".row")).to_have_count(1)
+            expect(page.locator(".row")).to_contain_text("Seeding")
+            page.click("[data-filter=All]")
             page.click("[data-page=Settings]")
             page.select_option("#accent", "purple")
             page.reload()

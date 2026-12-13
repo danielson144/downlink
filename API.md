@@ -17,6 +17,8 @@ All examples use the base /api/v1. Send Authorization: Bearer <key> on each requ
 
 Transfers carry id, name, status, progress (0–1), size, download, upload, eta (seconds or null), ratio, seeds, peers, seconds (seeding), category, tags, downloaded, uploaded, added, completed and destination. Timestamps are Unix seconds. Ratio and time are local engine measurements.
 
+Transfer snapshots include connected seeders in `seeds` and the reported swarm count in `total_seeds` (null if unknown). Downloading items include `active_peers` for all peers sending payload data and `active_seeds` for the complete sources among them. Both are null when peer statistics are unavailable.
+
 POST requests require a Content-Length up to 5 MiB including multipart overhead. Use an empty body for actions. Errors contain detail. Handle 401 invalid key, 403 insufficient scope, 404 unknown transfer or file, 409 duplicate, storage or confirmation conflict, 413 request size, 422 invalid input and 503 unavailable engine. Check the transfer list after ambiguous failures.
 
 See [Integrations](INTEGRATIONS.md) for examples.

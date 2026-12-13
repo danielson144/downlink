@@ -56,6 +56,7 @@ h2{font-size:19px;overflow-wrap:anywhere}
 .row.selected{background:var(--tint);box-shadow:inset 0 0 0 1px var(--accent);border-radius:6px}
 .row b,.row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row b{font-weight:600}
+.row .sources{white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .row em{font-style:normal;color:var(--accent)}
 .row em.seed{color:var(--purple)}
 .compact .row{padding-block:5px}

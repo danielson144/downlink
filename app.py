@@ -110,7 +110,11 @@ def history():
 
 @app.get("/api/v1/transfers")
 def transfers():
-    return dict(items=connected().transfers(), **engine.speeds())
+    adapter = connected()
+    items = adapter.transfers()
+    for row in items:
+        row.update(adapter.sources(row))
+    return dict(items=items, **adapter.speeds())
 
 
 def lookup(key):
@@ -122,7 +126,8 @@ def lookup(key):
 
 @app.get("/api/v1/transfers/{key}")
 def details(key: str):
-    return {**lookup(key), "files": engine.files(key)}
+    row = lookup(key)
+    return {**row, **engine.sources(row), "files": engine.files(key)}
 
 
 def parse_upload(magnet, file):

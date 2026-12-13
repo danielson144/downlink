@@ -137,6 +137,12 @@ async function listen(){
 function match(t,f){
   return f==='All'||(f==='Completed'?t.progress===1:t.status===f)
 }
+function sourceSummary(t){
+  if(t.status!=='Downloading')return ''
+  const total=t.total_seeds==null?'unknown':Number(t.total_seeds)
+  const active=t.active_peers==null?'unavailable':Number(t.active_peers)+(t.active_peers===1?' peer':' peers')
+  return '<small class="sources">Seeders: '+Number(t.seeds)+' connected / '+total+' total · Downloading from: '+active+'</small>'
+}
 function render(){
   if($('queue').hidden) return
   $('filters').hidden=page==='Seeding'
@@ -150,7 +156,7 @@ function render(){
   const focus=document.activeElement.dataset.key
   $('rows').innerHTML=list.map(t=>{
     const seed=t.status==='Seeding'
-    return '<button class="grid row '+(selected===t.id?'selected':'')+'" aria-controls="inspect" aria-expanded="'+(selected===t.id)+'" data-key="'+esc(t.id)+'"><span><b>'+esc(t.name)+'</b><small>'+bytes(t.size)+' · '+esc(t.status)+'</small></span><span>'+percent(t.progress)+bar(t.progress)+'</span><span><em class="'+(seed?'seed':'')+'">'+(seed?'↑':'↓')+'</em> '+bytes(seed?t.upload:t.download)+'/s</span><span>'+duration(t.eta)+'</span></button>'
+    return '<button class="grid row '+(selected===t.id?'selected':'')+'" aria-controls="inspect" aria-expanded="'+(selected===t.id)+'" data-key="'+esc(t.id)+'"><span><b>'+esc(t.name)+'</b><small>'+bytes(t.size)+' · '+esc(t.status)+'</small>'+sourceSummary(t)+'</span><span>'+percent(t.progress)+bar(t.progress)+'</span><span><em class="'+(seed?'seed':'')+'">'+(seed?'↑':'↓')+'</em> '+bytes(seed?t.upload:t.download)+'/s</span><span>'+duration(t.eta)+'</span></button>'
   }).join('')||'<div class="empty"><h2>'+(online?(items.length?'No matching transfers':'No transfers yet'):'Waiting for the engine')+'</h2>'+(online?(items.length?'Change the search or filter.':write?'Drop a .torrent file or add a magnet link.':'Your transfers will appear here.'):'Live transfers will appear when connected.')+'</div>'
   if(focus) document.querySelector('[data-key="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true})
   const row=list.find(t=>t.id===selected)
@@ -162,7 +168,11 @@ function inspect(t){
   const actions=write?'<div class="actions"><button data-action="'+(paused?'resume':'pause')+'">'+(paused?'Resume':'Pause')+'</button><button data-action="recheck">Recheck</button><button data-action="remove">Remove</button></div>':''
   const summary='<article><h2>'+esc(t.name)+'</h2><p class="muted">'+bytes(t.size)+' · '+esc(t.status)+' · '+percent(t.progress)+'</p>'+bar(t.progress)+actions+'</article>'
   const tabs='<div class="tabs">'+['Overview','Files'].map(f=>'<button data-tab="'+f+'" class="'+(tab===f?'on':'')+'">'+f+'</button>').join('')+'</div>'
-  const overview=line('Destination',t.destination)+line('Local ratio',t.ratio.toFixed(2))+line('Seeding time',duration(t.seconds))+line('Seeds / peers',t.seeds+' / '+t.peers)+line('Downloaded / uploaded',bytes(t.downloaded)+' / '+bytes(t.uploaded))+line('Category',t.category||'—')+line('Tags',t.tags||'—')+line('Added',new Date(t.added*1000).toLocaleString())
+  const sources=t.status==='Downloading'
+    ?line('Seeders connected / total',t.seeds+' / '+(t.total_seeds??'Unknown'))+
+      line('Downloading from',t.active_peers==null?'Unavailable':t.active_peers+(t.active_peers===1?' peer':' peers')+' ('+t.active_seeds+(t.active_seeds===1?' seeder':' seeders')+')')
+    :line('Seeds / peers',t.seeds+' / '+t.peers)
+  const overview=line('Destination',t.destination)+line('Local ratio',t.ratio.toFixed(2))+line('Seeding time',duration(t.seconds))+sources+line('Downloaded / uploaded',bytes(t.downloaded)+' / '+bytes(t.uploaded))+line('Category',t.category||'—')+line('Tags',t.tags||'—')+line('Added',new Date(t.added*1000).toLocaleString())
   const files=fileRows.map(f=>'<div class="line"><span>'+esc(f.name)+'<br><small>'+bytes(f.size)+' · '+percent(f.progress)+'</small></span><select aria-label="Priority for '+esc(f.name)+'" data-index="'+Number(f.index)+'" '+(write?'':'disabled')+'>'+Object.entries({0:'Skip',1:'Normal',6:'High',7:'Maximum'}).map(([id,name])=>'<option value="'+id+'" '+(id==f.priority?'selected':'')+'>'+name+'</option>').join('')+'</select></div>').join('')
   if(!$('inspect').contains(document.activeElement)||document.activeElement.tagName!=='SELECT')
     $('inspect').innerHTML=summary+'<article>'+tabs+(tab==='Overview'?overview:files||'<p>Waiting for file metadata.</p>')+'</article>'

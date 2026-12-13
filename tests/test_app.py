@@ -46,6 +46,13 @@ def server(tmp_path, monkeypatch):
         if path == "info":
             return httpx.Response(200, json=rows if "/torrents/" in request.url.path else
                                   dict(dl_info_speed=1024, up_info_speed=32, dl_info_data=1024, up_info_data=20))
+        if path == "torrentPeers":
+            assert request.url.params["rid"] == "0"
+            return httpx.Response(200, json={"peers": {
+                "seed": {"dl_speed": 800, "progress": 1},
+                "idle": {"dl_speed": 0, "progress": 1},
+                "partial": {"dl_speed": 224, "progress": .5},
+            }})
         if path == "add":
             key, name = KEY, "Sample <video>"
             if "multipart/form-data" in request.headers["content-type"]:
@@ -56,7 +63,7 @@ def server(tmp_path, monkeypatch):
                 info = Bencode.decode(payload)["info"]
                 key, name = hashlib.sha1(Bencode.encode(info)).hexdigest(), info["name"]
             rows.append(dict(hash=key, name=name, state="downloading", progress=.5,
-                             size=10240, dlspeed=1024, upspeed=20, eta=5, ratio=.25, num_seeds=2,
+                             size=10240, dlspeed=1024, upspeed=20, eta=5, ratio=.25, num_seeds=2, num_complete=31,
                              num_leechs=3, seeding_time=12, category="", tags="", downloaded=5120,
                              uploaded=1280, added_on=1, completion_on=0, save_path=str(tmp_path),
                              tracker="https://private.invalid/passkey"))
@@ -180,8 +187,12 @@ def test_browser(server):
             page.reload()
             expect(page.locator(".row")).to_have_attribute("aria-expanded", "false")
             page.click(".row")
+            expect(page.locator(".sources")).to_contain_text("2 connected / 31 total")
+            expect(page.locator(".sources")).to_contain_text("Downloading from: 2 peers")
+            expect(page.locator("#inspect")).to_contain_text("2 peers (1 seeder)")
             page.click("[data-action=pause]")
             expect(page.locator(".row")).to_contain_text("Paused")
+            expect(page.locator(".sources")).to_have_count(0)
             page.click("[data-action=resume]")
             expect(page.locator(".row")).to_contain_text("Downloading")
             page.click("[data-tab=Files]")
@@ -304,3 +315,14 @@ def test_quick_file(server, tmp_path):
     result = client.post("/api/v1/launch", files={"file": ("sample.torrent", torrent())}, data={"quick": True})
     assert "id" in result.json()
     assert str(tmp_path).encode() in calls[-1][1]
+
+
+def test_peer_snapshot_failure(server):
+    client, calls, _ = server
+    assert client.post("/api/v1/transfers", data={"destination": "Local", "magnet": MAGNET}).is_success
+    request = app.engine.request
+    with patch.object(app.engine, "request", side_effect=lambda path: {} if "torrentPeers" in path else request(path)):
+        item = client.get("/api/v1/transfers").json()["items"][0]
+    assert item["active_peers"] is None and item["total_seeds"] == 31
+    assert app.engine.sources(dict(status="Downloading", seeds=0, peers=0, download=0)) == {
+        "active_peers": 0, "active_seeds": 0}

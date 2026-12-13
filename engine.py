@@ -1,5 +1,6 @@
 """The only module that speaks qBittorrent WebUI."""
 from threading import Lock
+from time import monotonic
 
 import httpx
 from fastapi import HTTPException
@@ -13,6 +14,8 @@ class QBittorrent:
         self.auth = {"username": config["username"], "password": config["password"]}
         self.lock = Lock()
         self.ready = False
+        self.source_lock = Lock()
+        self.source_cache = {}
 
     def request(self, path, **kwargs):
         with self.lock:
@@ -39,6 +42,28 @@ class QBittorrent:
 
     def transfers(self):
         return [normalize(row) for row in self.request("torrents/info")]
+
+    def sources(self, row):
+        if row["status"] != "Downloading":
+            return {}
+        if not row["seeds"] and not row["peers"] and not row["download"]:
+            return dict(active_peers=0, active_seeds=0)
+        key = row["id"]
+        # Share aggregate samples across dashboard tabs. Never retain peer identities.
+        with self.source_lock:
+            now = monotonic()
+            if key in self.source_cache and self.source_cache[key][0] > now:
+                return self.source_cache[key][1]
+            self.source_cache = {k: v for k, v in self.source_cache.items() if v[0] > now}
+            try:
+                result = self.request("sync/torrentPeers?rid=0&hash=" + key)
+                sending = [p for p in result["peers"].values() if p["dl_speed"] > 0]
+                counts = dict(active_peers=len(sending), active_seeds=sum(p["progress"] == 1 for p in sending))
+            except (HTTPException, KeyError, TypeError, AttributeError):
+                # Missing peer telemetry must not take the transfer list offline.
+                counts = dict(active_peers=None, active_seeds=None)
+            self.source_cache[key] = (monotonic() + 1.5, counts)
+            return counts
 
     def speeds(self):
         data = self.request("transfer/info")
@@ -83,7 +108,8 @@ def normalize(row):
         status = "Moving"
     else:
         status = "Downloading"
-    return dict(id=row["hash"], name=row["name"], status=status, progress=row["progress"],
+    total = row.get("num_complete", -1)
+    return dict(total_seeds=total if total >= 0 else None, id=row["hash"], name=row["name"], status=status, progress=row["progress"],
                 size=row["size"], download=row["dlspeed"], upload=row["upspeed"],
                 eta=row["eta"] if 0 <= row["eta"] < 8640000 else None,
                 ratio=row["ratio"], seeds=row["num_seeds"], peers=row["num_leechs"],

@@ -209,6 +209,8 @@ def test_browser(server, monkeypatch):
             page.screenshot(path=".local/desktop.png")
             # Include a seeding transfer for both the primary and secondary views.
             page.evaluate("items.push({...items[0],id:'other',status:'Seeding',progress:1});render()")
+            expect(page.locator('.row progress[value="1"]')).to_have_css("accent-color", "rgb(190, 162, 255)")
+            expect(page.locator('.row progress[value="0.5"]')).to_have_css("accent-color", "rgb(72, 243, 209)")
             for width in [1024, 768, 620, 430, 390, 360, 320]:
                 page.set_viewport_size({"width": width, "height": 844})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
@@ -347,9 +349,8 @@ def test_browser(server, monkeypatch):
             assert sum(method == "add" for method, _ in calls) == before + 2
             monkeypatch.setattr(devices, "network", True)
             monkeypatch.setattr(devices, "identify", lambda request: "adapter-a")
-            page.goto(url)
             page.evaluate("sessionStorage.clear()")
-            page.reload()
+            page.goto(url)
             page.fill("#secret", key)
             page.click("#unlock button")
             page.click("[data-page=Settings]")

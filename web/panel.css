@@ -22,4 +22,5 @@ article{padding:7px 0;border-top:1px solid #293341}
 article span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 article small{white-space:nowrap;color:#c7b4ff;font-size:12px}
 progress{width:100%;display:block;height:6px;accent-color:var(--accent);margin-top:5px}
+progress[value="1"]{accent-color:#bea2ff}
 [hidden]{display:none!important}

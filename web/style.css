@@ -103,8 +103,10 @@ h2{font-size:19px;overflow-wrap:anywhere}
 .row em.seed{color:var(--purple)}
 .compact .row{padding-block:5px}
 progress{display:block;width:100%;height:8px;border:0;appearance:none;margin-top:5px;background:#333e4b;border-radius:6px;overflow:hidden;accent-color:var(--accent)}
+progress[value="1"]{--accent:var(--purple)}
 progress::-webkit-progress-bar{background:#333e4b}
 progress::-webkit-progress-value{background:var(--accent);border-radius:6px}
+progress::-moz-progress-bar{background:var(--accent)}
 .empty{text-align:center;padding:54px 14px;color:var(--muted)}
 .empty h2{color:white;margin-bottom:6px}
 #inspect,.pad{margin-top:17px;padding:20px}

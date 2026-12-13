@@ -1,6 +1,8 @@
 'use strict'
 const $ = id => document.getElementById(id)
 const paths = {
+  close:'M6 6l12 12M18 6 6 18',
+  folder:'M3 5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   down:'M12 3v13m-6-6 6 6 6-6M3 21h18',
   up:'M12 17V4m-6 6 6-6 6 6M3 21h18',
   history:'M4 5v5h5M4 10a9 9 0 1 1 1 7m7-10v6l4 2',
@@ -76,6 +78,7 @@ async function refreshStorage(){
     const v=volumes[0]
     $('disk').innerHTML=v?esc(v.label)+'<strong>'+(v.free==null?'Unavailable':bytes(v.free)+' free')+'</strong>':'Storage<strong>Unconfigured</strong>'
     $('locations').innerHTML=volumes.map(v=>line(v.label,v.free==null?'Unavailable':bytes(v.free)+' free of '+bytes(v.total))).join('')||'No destinations configured.'
+    if($('modal').open) fillFolders($('destination').value)
     syncAddButton()
   } catch(e){warn(e.message)}
 }
@@ -233,25 +236,65 @@ function source(){
   else body.append('magnet',$('magnet').value.trim())
   return body
 }
+let ready=false
+function showFolder(){
+  const v=volumes.find(v=>v.label===$('destination').value)
+  $('savePath').textContent=v?.path || v?.label || 'No destination'
+  $('capacity').textContent=v?[v===volumes[0]?'Default':'',v.label,v.free==null?'Unavailable':bytes(v.free)+' free'].filter(Boolean).join(' · '):''
+  $('start').disabled=!ready || v?.free==null
+}
+function toggleFolders(open){
+  $('destination').hidden=!open
+  $('changeFolder').setAttribute('aria-expanded',String(open))
+  $('changeFolder').textContent=open?'Done':'Change'
+}
+function fillFolders(label){
+  const select=$('destination')
+  select.replaceChildren(...volumes.map(v=>{
+    const option=new Option(v.label+' · '+(v.free==null?'Unavailable':v.path || bytes(v.free)+' free'),v.label)
+    option.disabled=v.free==null
+    return option
+  }))
+  if(label)select.value=label
+  else select.selectedIndex=0
+  $('changeFolder').hidden=volumes.length<2
+  showFolder()
+}
+$('changeFolder').onclick=()=>{
+  toggleFolders($('destination').hidden)
+  if(!$('destination').hidden)$('destination').focus()
+}
+$('destination').onchange=()=>{showFolder();toggleFolders(false);$('changeFolder').focus()}
+function previewMarkup(meta){
+  const name='<strong>'+esc(meta.name)+'</strong>'
+  if(meta.size==null)return name+'<small>Size and files will appear after metadata loads.</small>'
+  const files=meta.files.map(f=>{
+    const relative=f.name.startsWith(meta.name+'/')?f.name.slice(meta.name.length+1):f.name
+    return line(relative,bytes(f.size))
+  }).join('')
+  return name+'<details><summary>'+meta.files.length+(meta.files.length===1?' file':' files')+' · '+bytes(meta.size)+'</summary><div class="contents">'+files+'</div></details>'
+}
 async function preview(){
   const version=++previewVersion
   $('problem').textContent=''
   $('preview').textContent=''
+  ready=false
   $('start').disabled=true
   if(!reviewTicket&&!currentFile&&!$('magnet').value.trim())return
   try{
     const meta=await api('preview',source())
     if(version!==previewVersion)return
-    $('preview').innerHTML='<b>'+esc(meta.name)+'</b>'+(meta.size==null?'<p>Size unknown until the engine retrieves metadata.</p>':line(meta.files.length+' files',bytes(meta.size))+meta.files.map(f=>line(f.name,bytes(f.size))).join(''))
-    $('start').disabled=false
+    $('preview').innerHTML=previewMarkup(meta)
+    ready=true
+    showFolder()
   }catch(e){if(version===previewVersion)$('problem').textContent=e.message}
 }
 function openAdd(file){
   $('submit').reset()
   $('file').closest('label').hidden=$('magnet').closest('label').hidden=!!reviewTicket
   currentFile=file
-  $('destination').innerHTML=volumes.map(v=>'<option '+(v.free==null?'disabled':'')+' value="'+esc(v.label)+'">'+esc(v.label)+' · '+bytes(v.free)+' free</option>').join('')
-  $('destination').selectedIndex=0
+  toggleFolders(false)
+  fillFolders()
   $('start').textContent='Start download'
   $('modal').showModal()
   preview()
@@ -281,6 +324,7 @@ $('submit').onsubmit=async e=>{
   const body=source()
   body.append('destination',$('destination').value)
   body.append('paused',$('paused').checked)
+  ready=false
   $('start').disabled=true
   try{
     const result=await api('transfers',body)
@@ -296,8 +340,7 @@ $('submit').onsubmit=async e=>{
     if(!fresh.items.some(t=>t.id===selected)) warn('Submitted. Waiting for the engine to list this transfer.')
   }catch(e){
     if(!$('modal').open) warn(e.message)
-    else $('problem').textContent=e.message
-    $('start').disabled=false
+    else { $('problem').textContent=e.message;ready=true;showFolder() }
   }
 }
 // A dropped file is only a preview. Submission still requires the user's click.

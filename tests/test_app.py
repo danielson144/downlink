@@ -103,6 +103,7 @@ def test_keys(server):
     assert client.get("/api/v1/openapi.json").status_code == 200
     client.headers["Authorization"] = "Bearer " + manage.issue("reader", "read")
     assert client.get("/api/v1/health").json()["scope"] == "read"
+    assert "path" not in client.get("/api/v1/storage").json()[0]
     assert client.post("/api/v1/transfers", data={"destination": "Local", "magnet": MAGNET}).status_code == 403
     manage.query("DELETE FROM keys WHERE name='reader'")
     assert client.get("/api/v1/health").status_code == 401
@@ -164,6 +165,12 @@ def test_browser(server):
             expect(page.locator("#rows")).to_contain_text("No transfers yet")
             expect(page.locator("#modal")).to_be_visible()
             assert page.url == url + "/"
+            expect(page.locator("#savePath")).to_have_text(app.destinations["Local"])
+            expect(page.locator("#capacity")).to_contain_text("Default")
+            expect(page.locator("#destination")).to_be_hidden()
+            page.click("#changeFolder")
+            expect(page.locator("#destination option").last).to_be_disabled()
+            page.click("#changeFolder")
             page.fill("#magnet", MAGNET)
             page.click("#start")
             expect(page.locator("#inspect")).to_be_visible()
@@ -199,6 +206,11 @@ def test_browser(server):
             page.goto(url + "/#review=" + ticket)
             expect(page.locator("#preview")).to_contain_text("Sample.iso")
             assert page.url == url + "/"
+            expect(page.locator("#start")).to_be_enabled()
+            expect(page.locator(".contents")).to_be_hidden()
+            page.click("#preview summary")
+            expect(page.locator(".contents")).to_contain_text("Sample.iso")
+            assert page.locator("#modal").evaluate("el => el.scrollWidth <= el.clientWidth")
             page.click("#close")
             page.goto(url + "/panel.html")
             expect(page.locator("#drop")).to_be_enabled()

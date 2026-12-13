@@ -95,8 +95,12 @@ def health(request: Request):
 
 
 @app.get("/api/v1/storage")
-def drives():
-    return [storage(label) for label in destinations]
+def drives(request: Request):
+    volumes = [storage(label) for label in destinations]
+    if request.state.scope == "write":
+        for volume in volumes:
+            volume["path"] = destinations[volume["label"]]
+    return volumes
 
 
 @app.get("/api/v1/history")

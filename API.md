@@ -5,7 +5,7 @@ All examples use the base /api/v1. Send Authorization: Bearer <key> on each requ
 | Method | Path | Contract |
 | --- | --- | --- |
 | GET | /health | configured and scope. Use /transfers to check engine reachability. |
-| GET | /storage | Ordered array of label, free and total in bytes. Null space means unavailable. |
+| GET | /storage | Ordered array of label, free and total in bytes. Write keys also receive the configured folder path in `path`. The first entry is the default. Null space means unavailable. |
 | GET | /transfers | items, download, upload, downloaded and uploaded. Rates are bytes per second. |
 | GET | /transfers/{id} | Transfer fields plus files with index, name, size, progress and priority. |
 | GET | /history | Latest 500 Downlink actions with name, action and Unix time. |

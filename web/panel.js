@@ -31,15 +31,17 @@ function login() {
 }
 async function request(route, body) {
   const result = await fetch('/api/v1/' + route, {
-    headers: {Authorization: 'Bearer ' + token},
+    headers: token ? {Authorization: 'Bearer ' + token} : {'X-Downlink-Device':'1'},
     method: body ? 'POST' : 'GET', body,
     signal: route === 'events' ? undefined : AbortSignal.timeout(15000)
   })
-  if (result.status === 401) {
+  if (result.status === 401 && token) {
     if (localStorage.keyToken === token) delete localStorage.keyToken
     if (sessionStorage.keyToken === token) delete sessionStorage.keyToken
-    login()
+    token = ''
+    if (route === 'health' && !localStorage.manualLogin) return request(route)
   }
+  if (result.status === 401 && !token) login()
   if (!result.ok) throw Error((await result.json()).detail || 'Request failed.')
   return result
 }
@@ -104,8 +106,10 @@ async function connect() {
       return option
     }))
     el('destination').selectedIndex = drives[0]?.free != null ? 0 : -1
-    if (el('trust').checked) localStorage.keyToken = token
-    else if (!localStorage.keyToken) sessionStorage.keyToken = token
+    if (token) {
+      if (el('trust').checked) localStorage.keyToken = token
+      else if (!localStorage.keyToken) sessionStorage.keyToken = token
+    }
     el('key').value = ''
     el('login').hidden = true
     el('controls').hidden = !writable
@@ -169,5 +173,5 @@ document.ondrop = event => {
 window.addEventListener('storage', event => {
   if (event.key === 'keyToken') location.reload()
 })
-if (token) connect()
+if (token || !localStorage.manualLogin) connect()
 else login()

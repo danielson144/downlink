@@ -16,6 +16,7 @@ from torrentool.bencode import Bencode
 
 with tempfile.TemporaryDirectory() as isolated_home, patch.dict(os.environ, DOWNLINK_HOME=isolated_home):
     import app
+    import devices
     import manage
 from engine import QBittorrent
 
@@ -150,7 +151,7 @@ def test_missing_engine(server, monkeypatch):
     assert server[0].get("/api/v1/transfers").status_code == 503
 
 
-def test_browser(server):
+def test_browser(server, monkeypatch):
     _, calls, key = server
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
@@ -344,6 +345,31 @@ def test_browser(server):
             expect(review.locator("#preview")).to_contain_text("Sample.iso")
             review.click("#close")
             assert sum(method == "add" for method, _ in calls) == before + 2
+            monkeypatch.setattr(devices, "network", True)
+            monkeypatch.setattr(devices, "identify", lambda request: "adapter-a")
+            page.goto(url)
+            page.evaluate("sessionStorage.clear()")
+            page.reload()
+            page.fill("#secret", key)
+            page.click("#unlock button")
+            page.click("[data-page=Settings]")
+            page.fill("#deviceName", "Office")
+            page.click("#approveDevice button")
+            expect(page.locator("#deviceName")).to_be_hidden()
+            expect(page.locator("#deviceList")).to_be_empty()
+            stored = browser.new_context().new_page()
+            stored.goto(url)
+            stored.evaluate("value=>localStorage.keyToken=value", key)
+            stored.reload()
+            expect(stored.locator("#add")).to_be_enabled()
+            assert stored.evaluate("!localStorage.keyToken && !sessionStorage.keyToken")
+            clean = browser.new_context().new_page()
+            clean.goto(url + "/#add")
+            expect(clean.locator("#modal")).to_be_visible()
+            assert clean.evaluate("!localStorage.keyToken && !sessionStorage.keyToken")
+            clean.goto(url + "/panel.html")
+            expect(clean.locator("#drop")).to_be_enabled()
+            assert clean.evaluate("!localStorage.keyToken && !sessionStorage.keyToken")
             assert not errors
             browser.close()
     finally:
@@ -384,3 +410,49 @@ def test_peer_snapshot_failure(server):
     assert item["active_peers"] is None and item["total_seeds"] == 31
     assert app.engine.sources(dict(status="Downloading", seeds=0, peers=0, download=0)) == {
         "active_peers": 0, "active_seeds": 0}
+
+def test_approved_network(server, monkeypatch, tmp_path):
+    from starlette.requests import Request
+    client, _, token = server
+    settings = tmp_path / "device-access.json"
+    assert devices.load(settings) is None
+    settings.write_text('{"enabled":true,"server_interface":"0.0.0.0/0","gateway":"10.1.2.1"}')
+    assert devices.load(settings) is None
+    settings.write_text('{"enabled":true,"server_interface":"10.1.2.3/24","gateway":"10.1.2.1","approve_server":true}')
+    monkeypatch.setattr(devices, "network", devices.load(settings))
+    monkeypatch.setattr(devices, "adapter", lambda ip, source: b"adapter" if str(ip) == "10.1.2.8" else None)
+    def identify(ip, host="127.0.0.1", origin="http://downlink"):
+        fields = {"host": "downlink", "x-forwarded-for": ip, "x-forwarded-host": "downlink",
+                  "x-forwarded-proto": "http", "origin": origin}
+        return devices.identify(Request({"type": "http", "client": (host, 9000),
+                                         "headers": [(k.encode(), v.encode()) for k, v in fields.items()]}))
+    assert identify("127.0.0.1") == identify("10.1.2.3") == "server"
+    assert identify("10.1.2.8") and not identify("10.1.2.9")
+    assert not identify("127.0.0.1", host="10.1.2.8")
+    assert not identify("127.0.0.1", origin="http://untrusted.invalid")
+    for ip in ("", "10.1.2.1", "10.1.2.8, 127.0.0.1", "8.8.8.8"):
+        assert identify(ip) is None
+
+    device = identify("10.1.2.8")
+    monkeypatch.setattr(devices, "identify", lambda request: device)
+    auth = {"Authorization": "Bearer " + token}
+    client.headers.pop("authorization")
+    client.headers["X-Downlink-Device"] = "1"
+    health = "/api/v1/health"
+    root = "/api/v1/devices"
+    assert client.get(health).status_code == 401
+    assert client.post(root + "/approve", data={"label": "Phone"}, headers=auth).is_success
+    assert client.get(health).json()["device"]
+    assert client.get(root).status_code == 403
+    assert client.get(health, headers={"Authorization": "Bearer invalid"}).status_code == 401
+    assert client.get(health, headers={"Authorization": "Bearer " + manage.issue("limited", "read")}).json()["scope"] == "read"
+    assert client.post(root + "/approve", data={"label": "Self"}).status_code == 403
+    item = client.get(root, headers=auth).json()[0]
+    assert client.post(root + "/" + str(item["id"]) + "/revoke", headers=auth).is_success
+    assert client.get(health).status_code == 401
+    devices.enroll(device, token, "Phone")
+    assert client.post(root + "/forget").is_success
+    assert client.get(health).status_code == 401
+    devices.enroll(device, token, "Phone")
+    manage.query("DELETE FROM keys WHERE name='tests'")
+    assert client.get(health).status_code == 401

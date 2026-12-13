@@ -14,6 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import devices
 import manage
 from engine import QBittorrent
 from metadata import parse
@@ -29,6 +30,13 @@ bearer = HTTPBearer(auto_error=False)
 
 
 def authorize(request: Request, token: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
+    if (not token and "authorization" not in request.headers
+            and request.headers.get("x-downlink-device") == "1"):
+        identity = devices.identify(request)
+        if devices.approved(identity):
+            request.state.scope = "write"
+            request.state.device = identity
+            return None
     keys = manage.query("SELECT scope FROM keys WHERE digest=?", (manage.digest(token.credentials),)) if token else []
     if not keys:
         raise HTTPException(401, "Enter a valid Downlink access key.")
@@ -91,7 +99,43 @@ def audit(name, action):
 
 @app.get("/api/v1/health")
 def health(request: Request):
-    return dict(configured=bool(engine), scope=request.state.scope)
+    identity = getattr(request.state, "device", None)
+    return dict(configured=bool(engine), scope=request.state.scope, device=bool(identity),
+                server=identity == "server", approval=bool(devices.network))
+
+
+@app.post("/api/v1/devices/approve")
+def approve(request: Request, label: str = Form(), key=Depends(authorize)):
+    devices.enroll(devices.identify(request), key, label)
+    return {"approved": True}
+
+
+def can_manage(request):
+    if request.state.scope != "write" or getattr(request.state, "device", "server") != "server":
+        raise HTTPException(403, "Manage devices on the server or sign in with a write key.")
+
+
+@app.get("/api/v1/devices")
+def approved_devices(request: Request):
+    can_manage(request)
+    return devices.query("""SELECT id,label,approved FROM devices JOIN keys ON owner=digest
+                            WHERE scope='write' ORDER BY approved DESC""")
+
+
+@app.post("/api/v1/devices/{device_id}/revoke")
+def revoke_device(request: Request, device_id: int):
+    can_manage(request)
+    devices.query("DELETE FROM devices WHERE id=?", (device_id,))
+    return {"revoked": True}
+
+
+@app.post("/api/v1/devices/forget")
+def forget_device(request: Request):
+    identity = getattr(request.state, "device", None)
+    if not identity or identity == "server":
+        raise HTTPException(403, "Only an approved LAN device can forget itself.")
+    devices.query("DELETE FROM devices WHERE adapter=?", (identity,))
+    return {"revoked": True}
 
 
 @app.get("/api/v1/storage")
@@ -230,10 +274,16 @@ def priority(key: str, index: int, value: Literal["0", "1", "6", "7"]):
 
 
 @app.get("/api/v1/events")
-async def events(token=Depends(authorize)):
+async def events(request: Request, token=Depends(authorize)):
+    def valid():
+        if token:
+            return manage.query("SELECT scope FROM keys WHERE digest=?", (manage.digest(token),))
+        identity = devices.identify(request)
+        return identity == request.state.device and devices.approved(identity)
+
     async def stream():
         previous = None
-        while await asyncio.to_thread(manage.query, "SELECT scope FROM keys WHERE digest=?", (manage.digest(token),)):
+        while await asyncio.to_thread(valid):
             try:
                 snapshot = await asyncio.to_thread(transfers)
             except HTTPException as exc:

@@ -2,7 +2,7 @@
 
 ## Downloads panel
 
-Lucent's regular Downloads header includes a Downlink toggle. It opens a Chromium WebView at http://downlink/panel.html below the native list. The panel uses Downlink's web login on the same origin. Trust this browser persists the key in the current Lucent profile, shared with the full dashboard. Use a dedicated revocable write key. A private window has no toggle. Use this HTTP deployment only on a trusted private network.
+Lucent's regular Downloads header includes a Downlink toggle. It opens a Chromium WebView at http://downlink/panel.html below the native list. The panel uses Downlink's web login on the same origin. [Approved devices](SETUP.md#optional-approved-devices-on-a-private-windows-lan) can open it without storing a key in Lucent. Trust this browser persists the key in the current Lucent profile, shared with the full dashboard. Use a dedicated revocable write key. A private window has no toggle. Use this HTTP deployment only on a trusted private network.
 
 Drag one completed .torrent from Downloads into the lower pane or click the drop area to choose a file. Dropping submits immediately to the selected destination unless Add paused is checked. Originals remain in browser downloads. Verify the confirmation or check the dashboard before retrying. The panel sends actual bytes, never the browser's source URL. It uses the existing v1 API for validation, duplicate checks and live progress.
 

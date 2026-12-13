@@ -3,13 +3,15 @@
 <title>Downlink</title><link rel="icon" href="/logo.svg"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0d1116">
 <link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
 <body>
-<section id="login">
+<section id="login" hidden>
 <form id="unlock" class="panel">
 <div class="brand"><img src="/logo.svg" alt="">Downlink</div>
 <h1>Connect to your server</h1>
 <label>Downlink access key<input type="password" id="secret" autocomplete="current-password" required></label>
 <label><input type="checkbox" id="remember"> Trust this browser</label>
+<p class="muted">To approve this device across browsers, connect with a write key and open Settings.</p>
 <button class="primary">Connect</button>
+<button id="retryDevice" type="button" hidden>Use approved device</button>
 <p role="alert" id="loginError"></p>
 <details><summary>First time here?</summary>On the server, run <code>python manage.py issue desktop --write</code> in the project environment. Paste the key above.</details>
 </form></section>
@@ -50,7 +52,19 @@
 <label>Accent<select id="accent"><option value="teal">Teal</option><option value="purple">Violet</option></select></label>
 <label><input type="checkbox" id="compact"> Compact transfer rows</label>
 <h2>Storage</h2><div id="locations"></div>
-<h2>Access</h2><p id="scope"></p><button id="logout">Disconnect browser</button></section>
+<h2>Access</h2><p id="scope"></p>
+<button id="logout">Disconnect browser</button>
+<section id="devices" hidden>
+<h2>Approved devices</h2>
+<form id="approveDevice" hidden>
+<p>Allow anyone using this network adapter to control Downlink across browsers. Only approve a personal device on your trusted home network.</p>
+<label>Device name<input id="deviceName" maxlength="48" placeholder="My laptop" required></label>
+<button class="primary">Approve this device</button>
+</form>
+<button id="forgetDevice" hidden>Forget this device</button>
+<div id="deviceList"></div>
+<p id="deviceMessage" role="status"></p>
+</section></section>
 </main></div>
 <dialog id="modal" aria-labelledby="addTitle"><form id="submit">
 <header><h2 id="addTitle" tabindex="-1" autofocus><i data-icon="down"></i>Add torrent</h2><button type="button" id="close" aria-label="Close"><i data-icon="close"></i></button></header>

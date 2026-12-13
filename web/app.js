@@ -43,11 +43,15 @@ function warn(msg='') {
   $('notice').textContent=msg
 }
 async function api(path,body,stream=false) {
-  const res=await fetch('/api/v1/'+path,{headers:{Authorization:'Bearer '+key},method:body?'POST':'GET',body})
-  if(res.status===401 && connected) logout()
+  const res=await fetch('/api/v1/'+path,{headers:key?{Authorization:'Bearer '+key}:{'X-Downlink-Device':'1'},method:body?'POST':'GET',body})
+  if(res.status===401 && key){
+    if(localStorage.keyToken===key)delete localStorage.keyToken
+    if(sessionStorage.keyToken===key)delete sessionStorage.keyToken
+  }
+  if(res.status===401 && connected)location.reload()
   if(stream && res.ok) return res.body.pipeThrough(new TextDecoderStream()).getReader()
   const data=await res.json()
-  if(!res.ok) throw Error(typeof data.detail==='string'?data.detail:'Check the request fields.')
+  if(!res.ok) throw Object.assign(Error(typeof data.detail==='string'?data.detail:'Check the request fields.'),{status:res.status})
   return data
 }
 function logout(){
@@ -56,22 +60,70 @@ function logout(){
   location.replace('/')
   location.reload()
 }
-$('logout').onclick=logout
+$('logout').onclick=()=>{
+  localStorage.manualLogin='1'
+  logout()
+}
+async function showDevices(){
+  if($('devices').hidden || !$('forgetDevice').hidden)return
+  try{
+    const list=await api('devices')
+    $('deviceList').innerHTML=list.map(d=>'<div class="line"><span>'+esc(d.label)+'<br><small>Approved '+
+      new Date(d.approved*1000).toLocaleDateString()+'</small></span><button data-revoke="'+Number(d.id)+'">Revoke</button></div>').join('')
+  }catch(e){$('deviceMessage').textContent=e.message}
+}
+$('deviceList').onclick=async e=>{
+  const id=e.target.dataset.revoke
+  if(!id || !confirm('Revoke automatic access for this device?'))return
+  try{await api('devices/'+id+'/revoke',{});await showDevices()}
+  catch(e){$('deviceMessage').textContent=e.message}
+}
+$('approveDevice').onsubmit=async e=>{
+  e.preventDefault()
+  const body=new FormData()
+  body.append('label',$('deviceName').value)
+  try{
+    await api('devices/approve',body)
+    delete localStorage.manualLogin
+    logout()
+  }catch(e){$('deviceMessage').textContent=e.message}
+}
+$('forgetDevice').onclick=async()=>{
+  if(!confirm('Require a key again on this device?'))return
+  try{await api('devices/forget',{});logout()}
+  catch(e){$('deviceMessage').textContent=e.message}
+}
 $('unlock').onsubmit=e=>{
   e.preventDefault()
   key=$('secret').value.trim()
   connect()
 }
-async function connect(){
+async function connect(initial=false){
   try {
-    const info=await api('health')
+    let info=await api('health')
+    if(key && info.scope==='write' && info.approval && !localStorage.manualLogin){
+      const saved=key
+      key=''
+      try{
+        info=await api('health')
+        if(localStorage.keyToken===saved)delete localStorage.keyToken
+        if(sessionStorage.keyToken===saved)delete sessionStorage.keyToken
+      }catch{key=saved}
+    }
     connected=true
     write=info.scope==='write'
-    ;($('remember').checked || localStorage.keyToken?localStorage:sessionStorage).keyToken=key
+    if(key){
+      const storage=$('remember').checked || localStorage.keyToken?localStorage:sessionStorage
+      storage.keyToken=key
+    }
     $('secret').value=''
     $('login').hidden=true
     $('shell').hidden=false
     $('scope').textContent=write?'Read and write access':'Read-only access'
+    if(info.device)$('scope').textContent=info.server?'Automatic access on this server':'Automatic access on this approved device'
+    $('devices').hidden=!write || !info.approval
+    $('approveDevice').hidden=info.device
+    $('forgetDevice').hidden=!info.device || info.server
     $('add').hidden=!write
     $('add').disabled=true
     render()
@@ -79,9 +131,13 @@ async function connect(){
     setInterval(refreshStorage,30000)
     listen()
   } catch(e){
-    $('loginError').textContent=e.message
-    delete localStorage.keyToken
-    delete sessionStorage.keyToken
+    if(initial && key && e.status===401 && !localStorage.manualLogin){
+      key=''
+      return connect(true)
+    }
+    $('login').hidden=false
+    $('retryDevice').hidden=!localStorage.manualLogin && e.status===401
+    $('loginError').textContent=initial && !key && e.status===401?'':e.message
   }
 }
 function renderStorage(volume){
@@ -308,6 +364,7 @@ document.querySelectorAll('nav button').forEach(btn=>btn.onclick=async()=>{
   $('history').hidden=page!=='History'
   $('settings').hidden=page!=='Settings'
   $('queue').hidden=$('overview').hidden=['History','Settings'].includes(page)
+  if(page==='Settings')showDevices()
   if(page==='History'){
     try{historyRows=await api('history');showHistory()}catch(e){warn(e.message)}
   }else render()
@@ -468,4 +525,13 @@ if(location.hash==='#drop' && window.opener){
   sender.postMessage('downlink:ready','*')
 }
 window.addEventListener('hashchange',()=>{if(connected)syncAddButton()})
-if(key)connect()
+$('retryDevice').onclick=()=>{
+  delete localStorage.manualLogin
+  key=''
+  connect()
+}
+if(key || !localStorage.manualLogin)connect(true)
+else {
+  $('retryDevice').hidden=false
+  $('login').hidden=false
+}

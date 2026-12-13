@@ -28,3 +28,9 @@ See [Integrations](INTEGRATIONS.md) for examples.
 POST `/api/v1/launch` accepts a file or magnet with a launcher or write key. A launcher key can only call this route. With a file and `quick=true`, the route submits to the first configured destination and returns the transfer ID. Otherwise it returns a random review ticket valid for ten minutes in the current server process. Up to 16 unexpired reviews may be pending.
 
 Use a write key and the form field `ticket` instead of a file or magnet for preview and submission. Submission consumes the ticket before contacting the engine. POST `/api/v1/launch/cancel` with the same field to discard a review. The browser receives only a ticket or transfer ID in the URL fragment.
+
+## Browser device access
+
+When explicitly enabled, a same-origin browser may send X-Downlink-Device: 1 without Authorization. This header requests a server-side adapter lookup and grants no access by itself. Explicit bearer credentials take precedence. See [Setup](SETUP.md) for proxy requirements and limitations.
+
+POST /devices/approve with form field label requires a write key on the target LAN adapter. GET /devices and POST /devices/{id}/revoke require the approved server or a write key. POST /devices/forget removes the current LAN device approval. Routes use the usual /api/v1 prefix.

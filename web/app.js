@@ -82,11 +82,27 @@ async function connect(){
     delete sessionStorage.keyToken
   }
 }
+function renderStorage(volume){
+  const disk=$('disk')
+  const label=esc(volume?.label??'Storage')
+  if(!volume || volume.free==null || !(volume.total>0)){
+    disk.innerHTML=label+'<b>'+(volume?'Unavailable':'Unconfigured')+'</b>'
+    return
+  }
+  const {total,free}=volume
+  const used=total-free
+  const percentUsed=100*(used/total)
+  const amount=(name,value)=>'<span>'+name+'<b>'+bytes(value)+'</b></span>'
+  disk.innerHTML='<span class="driveName">'+icon('disk')+label+'</span><b>'+percentUsed.toFixed(1)+'% used</b>'+
+    '<span class="capacityBar" role="meter" aria-label="'+label+' storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percentUsed.toFixed(1)+'" aria-valuetext="'+bytes(used)+' used of '+bytes(total)+'">'+
+    '<span style="width:'+percentUsed+'%"></span></span>'+
+    '<span class="capacityValues">'+amount('Used',used)+amount('Free',free)+amount('Total',total)+'</span>'
+}
 async function refreshStorage(){
   try {
     volumes=await api('storage')
     const v=volumes[0]
-    $('disk').innerHTML=v?esc(v.label)+'<strong>'+(v.free==null?'Unavailable':bytes(v.free)+' free')+'</strong>':'Storage<strong>Unconfigured</strong>'
+    renderStorage(v)
     $('locations').innerHTML=volumes.map(v=>line(v.label,v.free==null?'Unavailable':bytes(v.free)+' free of '+bytes(v.total))).join('')||'No destinations configured.'
     if($('modal').open) fillFolders($('destination').value)
     syncAddButton()

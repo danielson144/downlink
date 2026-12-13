@@ -197,12 +197,21 @@ def test_browser(server):
             expect(page.locator(".row")).to_contain_text("Downloading")
             page.click("[data-tab=Files]")
             expect(page.locator("#inspect")).to_contain_text("Sample.iso")
+            page.evaluate("renderStorage({label:'Local', total:0, free:null})")
+            expect(page.locator("#disk")).to_contain_text("Unavailable")
+            expect(page.get_by_role("meter")).to_have_count(0)
+            page.evaluate("renderStorage({label:'NVMe', total:1024**4, free:768*1024**3})")
+            expect(page.get_by_role("meter")).to_have_attribute("aria-valuenow", "25.0")
+            expect(page.locator(".capacityValues b")).to_have_text(["256 GB", "768 GB", "1 TB"])
+            assert page.locator(".capacityBar").evaluate(
+                "el => Math.abs(el.firstChild.offsetWidth - el.offsetWidth / 4) < 1")
             page.screenshot(path=".local/desktop.png")
             # Include Completed alongside the four permanent filters, as on a seeding phone.
             page.evaluate("items.push({...items[0],id:'other',status:'Seeding',progress:1});render()")
             for width in [1024, 768, 620, 430, 390, 360, 320]:
                 page.set_viewport_size({"width": width, "height": 844})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+                assert page.locator("#disk").evaluate("el=>el.scrollWidth <= el.clientWidth"), width
                 assert page.locator("#filters button").count() == 5
                 assert page.locator("nav button,#filters button,.actions button,.tabs button,#add").evaluate_all(
                     "buttons => buttons.every(b => b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight)"

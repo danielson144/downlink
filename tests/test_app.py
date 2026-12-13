@@ -1,3 +1,4 @@
+import hashlib
 import os
 import socket
 import tempfile
@@ -45,7 +46,15 @@ def server(tmp_path, monkeypatch):
             return httpx.Response(200, json=rows if "/torrents/" in request.url.path else
                                   dict(dl_info_speed=1024, up_info_speed=32, dl_info_data=1024, up_info_data=20))
         if path == "add":
-            rows.append(dict(hash=KEY, name="Sample <video>", state="downloading", progress=.5,
+            key, name = KEY, "Sample <video>"
+            if "multipart/form-data" in request.headers["content-type"]:
+                from email.parser import BytesParser
+                data = BytesParser().parsebytes(b"Content-Type: " + request.headers["content-type"].encode()
+                                                + b"\r\n\r\n" + request.content)
+                payload = next(part.get_payload(decode=True) for part in data.walk() if part.get_filename())
+                info = Bencode.decode(payload)["info"]
+                key, name = hashlib.sha1(Bencode.encode(info)).hexdigest(), info["name"]
+            rows.append(dict(hash=key, name=name, state="downloading", progress=.5,
                              size=10240, dlspeed=1024, upspeed=20, eta=5, ratio=.25, num_seeds=2,
                              num_leechs=3, seeding_time=12, category="", tags="", downloaded=5120,
                              uploaded=1280, added_on=1, completion_on=0, save_path=str(tmp_path),
@@ -133,7 +142,7 @@ def test_missing_engine(server, monkeypatch):
 
 
 def test_browser(server):
-    _, _, key = server
+    _, calls, key = server
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     url = "http://127.0.0.1:" + str(sock.getsockname()[1])
@@ -142,7 +151,8 @@ def test_browser(server):
     thread.start()
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel="msedge")
+            exe = os.getenv("DOWNLINK_TEST_BROWSER")
+            browser = pw.chromium.launch(executable_path=exe) if exe else pw.chromium.launch(channel="msedge")
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -177,6 +187,48 @@ def test_browser(server):
             page.reload()
             expect(page.locator("html")).to_have_class("violet")
             expect(page.locator(".row")).to_be_visible()
+            page.goto(url + "/panel.html")
+            expect(page.locator("#drop")).to_be_enabled()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.check("#paused")
+            def drop(name):
+                page.evaluate("""([name, bytes]) => {
+                  const dataTransfer = new DataTransfer()
+                  dataTransfer.items.add(new File([new Uint8Array(bytes)], name))
+                  for (const type of ['dragover','drop']) {
+                    const event = new DragEvent(type, {dataTransfer, bubbles:true, cancelable:true})
+                    document.querySelector('#drop').dispatchEvent(event)
+                    if (!event.defaultPrevented) throw Error('Unexpected browser navigation')
+                  }
+                }""", [name, list(torrent())])
+
+            before = sum(method == "add" for method, _ in calls)
+            drop("wrong.txt")
+            expect(page.locator("#message")).to_contain_text("one nonempty")
+            drop("sample.torrent")
+            expect(page.locator("#message")).to_contain_text("Added Sample.iso")
+            expect(page.locator("#drop")).to_be_enabled()
+            submitted = [body for method, body in calls if method == "add"]
+            assert len(submitted) == before + 1
+            assert torrent() in submitted[-1]
+            assert b'name="stopped"\r\n\r\ntrue' in submitted[-1]
+            drop("sample.torrent")
+            expect(page.locator("#message")).to_contain_text("already submitted")
+            page.uncheck("#paused")
+            expect(page.locator("#drop")).to_contain_text("to start")
+            page.set_input_files("#file", {"name":"second.torrent", "mimeType":"application/x-bittorrent", "buffer":torrent("second.iso")})
+            expect(page.locator("#message")).to_contain_text("Added second.iso")
+            submitted = [body for method, body in calls if method == "add"]
+            assert len(submitted) == before + 2
+            assert b'name="stopped"\r\n\r\nfalse' in submitted[-1]
+            page.screenshot(path=".local/panel.png")
+            page.evaluate("sessionStorage.clear()")
+            page.reload()
+            expect(page.locator("#login")).to_be_visible()
+            page.fill("#key", manage.issue("panel-reader", "read"))
+            page.click("#login button")
+            expect(page.locator("#message")).to_contain_text("Read-only")
+            expect(page.locator("#controls")).to_be_hidden()
             assert not errors
             browser.close()
     finally:

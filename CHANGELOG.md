@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 · 2026-12-12
+
+- Added the Lucent Downloads pane with single-file drop, destination selection, optional paused submission and live transfer progress.
+
 ## 0.1.1 · 2026-12-12
 
 - Added support for qBittorrent 5.3.1 login responses with HTTP 204 and retained support for older success responses.

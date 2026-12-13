@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Downlink</title>
+<link rel="stylesheet" href="/panel.css">
+<script src="/panel.js" defer></script>
+</head>
+<body>
+<header><img src="/logo.svg" alt="">Downlink<span id="state">Connecting</span></header>
+<form id="login" hidden>
+  <label>Downlink access key<input id="key" type="password" autocomplete="off" required></label>
+  <div><label><input id="trust" type="checkbox"> Trust this browser</label><button>Connect</button></div>
+</form>
+<section id="controls" hidden>
+  <div><select id="destination" aria-label="Download destination"></select>
+  <label><input id="paused" type="checkbox"> Add paused</label></div>
+  <button id="drop" disabled>Drop a .torrent here to start</button>
+  <input id="file" type="file" accept=".torrent" hidden>
+</section>
+<p role="status" id="message"></p>
+<div id="list"></div>
+</body></html>

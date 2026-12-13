@@ -34,6 +34,12 @@ nav .on,.tabs .on{background:var(--tint);color:var(--accent)}
 main{margin-left:218px;padding:30px clamp(16px,2vw,36px);max-width:1800px}
 header,.line,.tools,#filters,.tabs,.actions{display:flex;align-items:center;gap:9px}
 header,.line{justify-content:space-between}
+.movey{display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-size:14px;font-weight:500;text-decoration:none;min-height:38px;white-space:nowrap}
+.movey:hover{text-decoration:underline}
+.movey:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#movey{margin-left:auto}
+.transfer-imports{margin-top:6px}
+@media(max-width:520px){#movey i{display:none}#movey{min-height:44px}main>header{flex-wrap:wrap}}
 header{margin-bottom:18px}
 h1{font-size:32px;letter-spacing:-.8px}
 h2{font-size:19px;overflow-wrap:anywhere}

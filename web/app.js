@@ -1,6 +1,13 @@
 'use strict'
 const $ = id => document.getElementById(id)
+const moveyUrl = ['downlink','downlink.home.arpa'].includes(location.hostname)
+  ? location.origin.replace('://downlink','://movey')+'/' : ''
+if(moveyUrl){
+  $('movey').href=moveyUrl
+  $('movey').hidden=false
+}
 const paths = {
+  movey:'M2 19V4l10 10L22 4v15M7 17l5 5 5-5',
   close:'M6 6l12 12M18 6 6 18',
   folder:'M3 5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   down:'M12 3v13m-6-6 6 6 6-6M3 21h18',
@@ -166,7 +173,9 @@ function render(){
 function inspect(t){
   const paused=t.status==='Paused'
   const actions=write?'<div class="actions"><button data-action="'+(paused?'resume':'pause')+'">'+(paused?'Resume':'Pause')+'</button><button data-action="recheck">Recheck</button><button data-action="remove">Remove</button></div>':''
-  const summary='<article><h2>'+esc(t.name)+'</h2><p class="muted">'+bytes(t.size)+' · '+esc(t.status)+' · '+percent(t.progress)+'</p>'+bar(t.progress)+actions+'</article>'
+  const imports=moveyUrl && t.progress===1 && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(t.id)
+    ? '<a class="movey transfer-imports" target="_blank" rel="noopener noreferrer" href="'+moveyUrl+'#transfer='+t.id+'">View imports in Movey ↗</a>' : ''
+  const summary='<article><h2>'+esc(t.name)+'</h2><p class="muted">'+bytes(t.size)+' · '+esc(t.status)+' · '+percent(t.progress)+'</p>'+bar(t.progress)+imports+actions+'</article>'
   const tabs='<div class="tabs">'+['Overview','Files'].map(f=>'<button data-tab="'+f+'" class="'+(tab===f?'on':'')+'">'+f+'</button>').join('')+'</div>'
   const sources=t.status==='Downloading'
     ?line('Seeders connected / total',t.seeds+' / '+(t.total_seeds??'Unknown'))+
@@ -222,6 +231,7 @@ document.querySelectorAll('nav button').forEach(btn=>btn.onclick=async()=>{
   page=btn.dataset.page
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b===btn))
   $('heading').textContent=page
+  $('movey').hidden=!moveyUrl || !['Transfers','Seeding'].includes(page)
   $('history').hidden=page!=='History'
   $('settings').hidden=page!=='Settings'
   $('queue').hidden=$('overview').hidden=['History','Settings'].includes(page)

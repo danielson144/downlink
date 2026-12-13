@@ -95,7 +95,7 @@ function renderStorage(volume){
   const amount=(name,value)=>'<span>'+name+'<b>'+bytes(value)+'</b></span>'
   disk.innerHTML='<span class="driveName">'+icon('disk')+label+'</span><b>'+percentUsed.toFixed(1)+'% used</b>'+
     '<span class="capacityBar" role="meter" aria-label="'+label+' storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percentUsed.toFixed(1)+'" aria-valuetext="'+bytes(used)+' used of '+bytes(total)+'">'+
-    '<span style="width:'+percentUsed+'%"></span></span>'+
+    '<span class="usedSpace" style="width:'+percentUsed+'%"></span><span class="freeSpace"></span></span>'+
     '<span class="capacityValues">'+amount('Used',used)+amount('Free',free)+amount('Total',total)+'</span>'
 }
 async function refreshStorage(){
@@ -174,8 +174,8 @@ function mobileStats(t){
   if(!seed && t.status!=='Downloading')return ''
   const cell=(symbol,label,value)=>'<span><small>'+icon(symbol)+label+'</small><strong>'+esc(value)+'</strong></span>'
   const rate=cell(seed?'up':'down',seed?'Upload':'Download',bytes(seed?t.upload:t.download)+'/s')
-  const seeds=cell('seeds','Seeders',t.seeds+' / '+(t.total_seeds??'—'))
-  const sending=t.active_peers==null?'—':t.active_peers+(t.active_peers===1?' peer':' peers')
+  const seeds=cell('seeds','Seeders',t.seeds+' / '+(t.total_seeds??'\u2014'))
+  const sending=t.active_peers==null?'\u2014':t.active_peers+(t.active_peers===1?' peer':' peers')
   const peers=cell('peers',seed?'Peers':'From',seed?t.peers:sending)
   return '<span class="mobileStats">'+rate+seeds+peers+'</span>'
 }

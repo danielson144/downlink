@@ -212,6 +212,13 @@ def test_browser(server):
                 page.set_viewport_size({"width": width, "height": 844})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
                 assert page.locator("#disk").evaluate("el=>el.scrollWidth <= el.clientWidth"), width
+                assert page.locator(".capacityBar").evaluate("""bar => {
+                    const [used, free] = bar.children
+                    const left = used.getBoundingClientRect(), right = free.getBoundingClientRect()
+                    return left.right === right.left && right.right === bar.getBoundingClientRect().right
+                        && right.height > 0 && Math.abs(right.width / bar.getBoundingClientRect().width - .75) < .001
+                        && getComputedStyle(free).backgroundColor === 'rgb(190, 162, 255)'
+                }"""), width
                 assert page.locator("#filters button").count() == 5
                 assert page.locator("nav button,#filters button,.actions button,.tabs button,#add").evaluate_all(
                     "buttons => buttons.every(b => b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight)"

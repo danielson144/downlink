@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 · 2026-12-12
+
+- Added Launchpad links to open the add dialog and receive a dropped torrent for authenticated preview and confirmation.
+
 ## 0.1.2 · 2026-12-12
 
 - Added the Lucent Downloads pane with single-file drop, destination selection, optional paused submission and live transfer progress.

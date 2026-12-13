@@ -1,5 +1,7 @@
 # Launchpad handoff
 
+The current widget replaces Deluge in the same grid position. It reads transfers and storage through Launchpad's server-side sample cache every 10 seconds by default. Open Downlink, Add torrent (/#add) and individual transfer links use the visitor's separate Downlink login. Launchpad has no write key. Inline control and SSE proxying remain optional future work.
+
 Use [the integration contract](INTEGRATIONS.md) for authentication, request examples, reconnects, deep links and deployment, and [API.md](API.md) for response fields.
 
 Keep the named key in the dashboard backend. Default to read access. Proxy GET /api/v1/events to authorized viewers, filter items by Downloading, and render count, name, progress, rates and ETA. Use GET /api/v1/storage for space and GET /api/v1/health for configuration. Show offline on an engine error. Link the title to the configured origin and rows to /#<id>.

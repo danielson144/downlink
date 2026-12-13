@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import socket
 import tempfile
@@ -157,11 +158,12 @@ def test_browser(server):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.set_default_timeout(7000)
-            page.goto(url)
+            page.goto(url + "/#add")
             page.fill("#secret", key)
             page.click("#unlock button")
             expect(page.locator("#rows")).to_contain_text("No transfers yet")
-            page.click("#add")
+            expect(page.locator("#modal")).to_be_visible()
+            assert page.url == url + "/"
             page.fill("#magnet", MAGNET)
             page.click("#start")
             page.click(".row")
@@ -229,6 +231,27 @@ def test_browser(server):
             page.click("#login button")
             expect(page.locator("#message")).to_contain_text("Read-only")
             expect(page.locator("#controls")).to_be_hidden()
+            # Exercise the cross-origin Launchpad handoff with a synthetic sender.
+            sender = browser.new_context().new_page()
+            sender.route("http://launchpad/**", lambda route: route.fulfill(
+                content_type="text/html", body="""<button>Drop</button><script>
+                let target
+                document.querySelector('button').onclick = () => target = open('""" + url + """/#drop')
+                onmessage = event => {
+                  if (event.source !== target || event.data !== 'downlink:ready') return
+                  const file = new File([new Uint8Array(""" + json.dumps(list(torrent())) + """)], 'sample.torrent')
+                  target.postMessage({type:'launchpad:torrent', file}, event.origin)
+                }
+                </script>"""))
+            sender.goto("http://launchpad/")
+            with sender.expect_popup() as popup:
+                sender.click("button")
+            review = popup.value
+            review.fill("#secret", key)
+            review.click("#unlock button")
+            expect(review.locator("#preview")).to_contain_text("Sample.iso")
+            review.click("#close")
+            assert sum(method == "add" for method, _ in calls) == before + 2
             assert not errors
             browser.close()
     finally:

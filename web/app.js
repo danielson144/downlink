@@ -76,7 +76,7 @@ async function refreshStorage(){
     const v=volumes[0]
     $('disk').innerHTML=v?esc(v.label)+'<strong>'+(v.free==null?'Unavailable':bytes(v.free)+' free')+'</strong>':'Storage<strong>Unconfigured</strong>'
     $('locations').innerHTML=volumes.map(v=>line(v.label,v.free==null?'Unavailable':bytes(v.free)+' free of '+bytes(v.total))).join('')||'No destinations configured.'
-    $('add').disabled=!online||!volumes.some(v=>v.free!=null)
+    syncAddButton()
   } catch(e){warn(e.message)}
 }
 function graph(id,field){
@@ -84,12 +84,24 @@ function graph(id,field){
   const points=sample.map((s,i)=>[140*i/Math.max(1,sample.length-1),40-38*s[field]/max].join(',')).join(' ')
   $(id).innerHTML=sample.length<2?'':'<polygon points="0,42 '+points+' 140,42" fill="currentColor" opacity=".14"/><polyline points="'+points+'" stroke="currentColor" stroke-width="2" fill="none"/>'
 }
+let launchpadFile
+function syncAddButton(){
+  $('add').disabled=!online||!volumes.some(v=>v.free!=null)
+  if(location.hash!=='#add') return
+  if(!write) return warn('Adding torrents requires a write key.')
+  if(!$('add').disabled && !$('modal').open){
+    history.replaceState(null,'',location.pathname)
+    selected=''
+    openAdd(launchpadFile)
+    launchpadFile=undefined
+  }
+}
 function update(data){
   online=!data.detail
   $('status').textContent=online?'Connected':'Engine offline'
   $('status').classList.toggle('live',online)
-  $('add').disabled=!online||!volumes.some(v=>v.free!=null)
   warn(data.detail)
+  syncAddButton()
   items=data.items||[]
   if(online) sample=[...sample.slice(-46),data]
   else sample=[]
@@ -276,5 +288,24 @@ $('submit').onsubmit=async e=>{
     else $('problem').textContent=e.message
     $('start').disabled=false
   }
+}
+// A dropped file is only a preview. Submission still requires the user's click.
+if(location.hash==='#drop' && window.opener){
+  const sender=window.opener
+  function receiveDrop(event){
+    if(event.source!==sender || !['http://launchpad','http://launchpad.home.arpa'].includes(event.origin))return
+    if(event.data?.type!=='launchpad:torrent')return
+    const file=event.data.file
+    if(!(file instanceof File) || !/\.torrent$/i.test(file.name) || !file.size || file.size>=5*1024**2)return
+    window.removeEventListener('message',receiveDrop)
+    sender.postMessage('downlink:received',event.origin)
+    window.opener=null
+    launchpadFile=file
+    history.replaceState(null,'','#add')
+    if(connected)syncAddButton()
+  }
+  window.addEventListener('message',receiveDrop)
+  // This signal contains no file, login state or credentials.
+  sender.postMessage('downlink:ready','*')
 }
 if(key)connect()

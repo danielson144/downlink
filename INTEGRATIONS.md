@@ -1,5 +1,9 @@
 # Integration contract
 
+Launchpad uses a dedicated read-only key on the server. Open /#add in a new tab to show the authenticated Add torrent dialog. This link never submits a transfer. A write key and available storage are required. Open /#<id> for an individual transfer.
+
+For drag-and-drop, Launchpad opens /#drop and waits for downlink:ready from that tab and the configured Downlink origin. It sends a single File in a launchpad:torrent message to that exact origin. Downlink accepts the message only from the opening Launchpad window, replies downlink:received and detaches the opener. The acknowledgement means the file reached the review tab. Submission requires an authenticated user to confirm in Downlink.
+
 This file is authoritative for external clients. Use the [v1 API](API.md) and a configurable private Downlink origin. Never connect integrations to the engine. The development origin is http://127.0.0.1:8798 on the server only. Configure private HTTPS access before connecting other devices.
 
 Issue a separate named key per client using manage.py issue NAME for read access or append --write for management. Revoke with manage.py revoke NAME. Store credentials in server-side or OS-protected storage. Never put a key in a URL or send tracker cookies. Cross-origin browser access is disabled. Use a trusted backend or privileged native client.

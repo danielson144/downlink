@@ -1,4 +1,4 @@
-"""Watch only new, untouched transfers submitted through Downlink."""
+"""Cancel zero-byte downloads after a continuous idle interval."""
 import asyncio
 import json
 import logging
@@ -53,9 +53,8 @@ def original(watch, row):
 
 def stalled(watch, row):
     return (row and original(watch, row)
-            and row["state"] in ("stalledDL", "metaDL", "forcedMetaDL")
-            and all(row[k] == 0 for k in ("progress", "downloaded", "completed", "dlspeed",
-                                           "num_seeds", "num_leechs")))
+            and row["state"] in ("stalledDL", "downloading", "forcedDL", "metaDL", "forcedMetaDL")
+            and all(row[k] == 0 for k in ("progress", "downloaded", "completed", "dlspeed")))
 
 
 def safe_target(watch, rows):
@@ -78,18 +77,30 @@ def safe_target(watch, rows):
 
 
 class Watcher:
-    def __init__(self, minutes):
+    def __init__(self, minutes, folders=()):
         self.minutes = minutes
+        self.folders = {Path(folder) for folder in folders}
         self.samples = {}
 
     def check(self, engine, now):
         if not self.minutes or not engine:
             return
         watches = manage.query("SELECT * FROM unstarted")
-        if not watches:
+        if not watches and not self.folders:
             self.samples.clear()
             return
         rows = engine.cleanup_snapshot()
+        # Recover missed submissions and resumed jobs. Without evidence that the
+        # destination was empty at submission, only cancel the engine entry.
+        enrolled = {w["hash"] for w in watches}
+        for key, row in rows.items():
+            if (key in enrolled or row["progress"] != 0 or not row["save_path"]
+                    or Path(row["save_path"]) not in self.folders
+                    or not isinstance(row["added_on"], int) or row["added_on"] <= 0):
+                continue
+            watches.append(dict(hash=key, name=row["name"], folder=row["save_path"],
+                                submitted=row["added_on"], added=row["added_on"],
+                                magnet=False, deleting=0, recovered=True))
         next_samples = {}
         for watch in watches:
             key = watch["hash"]
@@ -113,7 +124,7 @@ class Watcher:
             if watch["added"] is None:
                 watch["added"] = row["added_on"]
                 manage.query("UPDATE unstarted SET added=? WHERE hash=?", (watch["added"], key))
-            if not stalled(watch, row) or not engine.tracker_working(key):
+            if not stalled(watch, row):
                 continue
             start, last = self.samples.get((key, watch["added"]), (now, now))
             if now - last > POLL * 2:
@@ -123,11 +134,18 @@ class Watcher:
                 continue
             # Recheck the exact engine instance immediately before a single-hash request.
             fresh = engine.cleanup_snapshot()
-            if (not stalled(watch, fresh.get(key)) or not safe_target(watch, fresh)
-                    or not engine.tracker_working(key)):
+            if not stalled(watch, fresh.get(key)):
                 continue
-            manage.query("UPDATE unstarted SET deleting=? WHERE hash=?", (int(time.time()), key))
-            engine.action(key, "delete")
+            if watch.get("recovered"):
+                action = "remove"
+                manage.query("""INSERT INTO unstarted(hash,name,folder,submitted,added,magnet,deleting)
+                                VALUES(?,?,?,?,?,0,?)""",
+                             (key, watch["name"], watch["folder"], watch["submitted"],
+                              watch["added"], int(time.time())))
+            else:
+                action = "delete" if safe_target(watch, fresh) else "remove"
+                manage.query("UPDATE unstarted SET deleting=? WHERE hash=?", (int(time.time()), key))
+            engine.action(key, action)
             if key not in engine.cleanup_snapshot():
                 self.record(watch)
         self.samples = next_samples
@@ -137,7 +155,7 @@ class Watcher:
         manage.query("INSERT INTO removals(name,time,minutes) VALUES(?,?,?)",
                      (watch["name"], when, self.minutes))
         manage.query("INSERT INTO history VALUES(?,?,?)",
-                     (when, watch["name"], f"Auto-removed after {self.minutes} min without sources"))
+                     (when, watch["name"], f"Auto-removed after {self.minutes} min at zero bytes"))
         forget(watch["hash"])
 
     async def run(self, engine, lock):

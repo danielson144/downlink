@@ -60,7 +60,8 @@ cleanup_minutes = cleanup.load_minutes(manage.HOME / "cleanup.json")
 async def lifespan(_app):
     task = None
     if cleanup_minutes:
-        task = asyncio.create_task(cleanup.Watcher(cleanup_minutes).run(engine, submit_lock))
+        watcher = cleanup.Watcher(cleanup_minutes, destinations.values())
+        task = asyncio.create_task(watcher.run(engine, submit_lock))
     try:
         yield
     finally:

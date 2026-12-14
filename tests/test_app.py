@@ -266,7 +266,7 @@ def test_browser(server, monkeypatch):
             page.evaluate("""showRemovals({cleanup_minutes:1,removals:[{id:1,name:"Sample.Movie & Test",time:1,minutes:1}]})""")
             expect(page.locator("#cleanupRule")).to_contain_text("60 seconds")
             notice = page.locator("#removals article")
-            expect(notice).to_contain_text("60 seconds without sources")
+            expect(notice).to_contain_text("60 seconds at zero bytes")
             expect(notice.locator("a")).to_have_attribute("href", "https://iptorrents.com/t?q=Sample%20Movie%20%26%20Test")
             notice.locator("button").click()
             expect(notice).to_have_count(0)
@@ -387,6 +387,7 @@ def test_browser(server, monkeypatch):
             stored.goto(url)
             stored.evaluate("value=>localStorage.keyToken=value", key)
             stored.reload()
+            expect(stored.locator("#add")).to_be_visible()
             expect(stored.locator("#add")).to_be_enabled()
             assert stored.evaluate("!localStorage.keyToken && !sessionStorage.keyToken")
             clean = browser.new_context().new_page()
@@ -509,7 +510,6 @@ def test_cleanup(server, tmp_path):
     row = dict(state="stalledDL", downloaded=0, completed=0, progress=0, dlspeed=0, num_seeds=0,
                num_leechs=0, name=info["name"], added_on=now, save_path=str(tmp_path),
                content_path=str(tmp_path / info["name"]))
-    engine.tracker_working.return_value = True
     engine.cleanup_snapshot.return_value = {KEY: row}
     watcher = cleanup.Watcher(1)
     watcher.check(engine, 0)
@@ -531,9 +531,9 @@ def test_cleanup(server, tmp_path):
 
 @pytest.mark.parametrize("override", [
     {"state": "stoppedDL"}, {"state": "queuedDL"}, {"state": "checkingDL"},
-    {"state": "uploading"}, {"num_seeds": 1}, {"num_leechs": 1}, {"downloaded": 1},
+    {"state": "uploading"}, {"state": "pausedDL"}, {"state": "moving"}, {"downloaded": 1},
     {"progress": .1}, {"completed": 100}, {"dlspeed": 1}, {"added_on": 1},
-    {"content_path": "other"}, {"state": "error"},
+    {"save_path": "other"}, {"state": "error"},
 ])
 def test_cleanup_protections(server, tmp_path, override):
     from unittest.mock import Mock
@@ -546,15 +546,39 @@ def test_cleanup_protections(server, tmp_path, override):
     engine = Mock()
     engine.cleanup_snapshot.return_value = {KEY: row}
     watcher = cleanup.Watcher(1)
-    engine.tracker_working.return_value = False
     for t in (0, 30, 60):
         watcher.check(engine, t)
-    engine.tracker_working.return_value = True
     for t in range(90, 150, cleanup.POLL):
         watcher.check(engine, t)
     engine.cleanup_snapshot.side_effect = [{KEY: row}, {KEY: dict(row, **override)}]
     watcher.check(engine, 150)
     engine.action.assert_not_called()
+
+
+@pytest.mark.parametrize("state", ["stalledDL", "downloading", "forcedDL", "metaDL", "forcedMetaDL"])
+def test_cleanup_recovers_zero_byte_jobs(server, tmp_path, state):
+    from unittest.mock import Mock
+    engine = Mock()
+    row = dict(state=state, name="Existing", added_on=123, save_path=str(tmp_path),
+               content_path=str(tmp_path / "Existing"), num_seeds=3, num_leechs=1,
+               downloaded=0, completed=0, progress=0, dlspeed=0)
+    rows = {KEY: row, "outside": dict(row, save_path=str(tmp_path.parent)),
+            "partial": dict(row, downloaded=1), "paused": dict(row, state="stoppedDL")}
+    engine.cleanup_snapshot.return_value = rows
+    watcher = cleanup.Watcher(1, [tmp_path])
+    for t in range(0, 30, cleanup.POLL):
+        watcher.check(engine, t)
+    row["dlspeed"] = 100
+    watcher.check(engine, 30)
+    row["dlspeed"] = 0
+    for t in range(33, 93, cleanup.POLL):
+        watcher.check(engine, t)
+    engine.action.assert_not_called()
+    engine.cleanup_snapshot.side_effect = [rows, rows, {}]
+    watcher.check(engine, 93)
+    engine.action.assert_called_once_with(KEY, "remove")
+    assert not manage.query("SELECT hash FROM unstarted")
+    assert manage.query("SELECT name FROM removals") == [{"name": "Existing"}]
 
 
 def test_cleanup_settings(tmp_path):

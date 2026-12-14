@@ -206,11 +206,11 @@ const cleanupDuration=minutes=>minutes===1?'60 seconds':Number(minutes)+' minute
 function showRemovals(data){
   const box=$('removals')
   const html=data.removals.map(r=>'<article><div><strong>'+esc(r.name)+'</strong><small>Removed after '+cleanupDuration(r.minutes)+
-    ' without sources</small>'+searchLink(r.name)+'</div>'+
+    ' at zero bytes</small>'+searchLink(r.name)+'</div>'+
     (write?'<button aria-label="Dismiss removal" data-dismiss="'+Number(r.id)+'">'+icon('close')+'</button>':'')+'</article>').join('')
   if(box.innerHTML!==html)box.innerHTML=html
   $('cleanupRule').textContent=data.cleanup_minutes?
-    'New torrents with no downloaded data are removed after '+cleanupDuration(data.cleanup_minutes)+' without connected sources.':'Off'
+    'Downloads that stay at zero bytes for '+cleanupDuration(data.cleanup_minutes)+' are canceled automatically.':'Off'
 }
 $('removals').onclick=async e=>{
   const button=e.target.closest('button[data-dismiss]')

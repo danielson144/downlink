@@ -80,7 +80,7 @@ Manage device names and revoke approvals under Settings on the approved Windows 
 
 ## Automatic cleanup for new downloads
 
-Copy cleanup.example.json to cleanup.json in the Downlink state directory. Set enabled to true and minutes_without_sources to an integer from 1 to 10080. Restart the dashboard after edits. Missing or invalid settings disable cleanup. Only new Downlink submissions qualify. The dashboard checks every 30 seconds even when no browser is open. A restart starts a fresh observation interval.
+Copy cleanup.example.json to cleanup.json in the Downlink state directory. Set enabled to true and minutes_without_sources to an integer from 1 to 10080. Use 1 for 60 seconds. Restart the dashboard after edits. Missing or invalid settings disable cleanup. Only new Downlink submissions qualify. The dashboard checks every 3 seconds even when no browser is open. A restart starts a fresh observation interval.
 
 The rule requires an untouched, stalled transfer with a working tracker and no connected peers or seeders. It excludes pre-existing download targets, shared content paths and transfers that have downloaded data. Magnets qualify only while waiting for metadata with no content path. Manual pause or recheck from Downlink exempts the transfer. An interrupted observation starts the timer over. Downlink requests deletion through qBittorrent and confirms the transfer left the queue. It never recursively deletes a folder or checks the recycle bin.
 

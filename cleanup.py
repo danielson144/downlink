@@ -8,7 +8,7 @@ from pathlib import Path
 
 import manage
 
-POLL = 30
+POLL = 3
 
 
 def load_minutes(path):

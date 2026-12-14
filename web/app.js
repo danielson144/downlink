@@ -190,14 +190,15 @@ function searchLink(name){
   const query=title.split(/\s+(?=(?:2160p|1080[pi]|720p|480p|UHD|BluRay|WEB[- ]?DL|WEBRip|REPACK)\b)/i)[0]
   return '<a target="_blank" rel="noopener noreferrer" href="https://iptorrents.com/t?q='+encodeURIComponent(query)+'">'+icon('search')+'Search IPTorrents</a>'
 }
+const cleanupDuration=minutes=>minutes===1?'60 seconds':Number(minutes)+' minutes'
 function showRemovals(data){
   const box=$('removals')
-  const html=data.removals.map(r=>'<article><div><strong>'+esc(r.name)+'</strong><small>Removed after '+Number(r.minutes)+
-    ' min without sources</small>'+searchLink(r.name)+'</div>'+
+  const html=data.removals.map(r=>'<article><div><strong>'+esc(r.name)+'</strong><small>Removed after '+cleanupDuration(r.minutes)+
+    ' without sources</small>'+searchLink(r.name)+'</div>'+
     (write?'<button aria-label="Dismiss removal" data-dismiss="'+Number(r.id)+'">'+icon('close')+'</button>':'')+'</article>').join('')
   if(box.innerHTML!==html)box.innerHTML=html
   $('cleanupRule').textContent=data.cleanup_minutes?
-    'New torrents with no downloaded data are removed after '+data.cleanup_minutes+' minutes without connected sources.':'Off'
+    'New torrents with no downloaded data are removed after '+cleanupDuration(data.cleanup_minutes)+' without connected sources.':'Off'
 }
 $('removals').onclick=async e=>{
   const button=e.target.closest('button[data-dismiss]')

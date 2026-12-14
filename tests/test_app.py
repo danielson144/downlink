@@ -263,9 +263,10 @@ def test_browser(server, monkeypatch):
                     expect(page.locator("#sourceFields")).to_be_visible()
                     expect(page.locator("#start")).to_be_disabled()
                     page.click("#close")
-            page.evaluate("""showRemovals({removals:[{id:1,name:"Sample.Movie & Test",time:1,minutes:60}]})""")
+            page.evaluate("""showRemovals({cleanup_minutes:1,removals:[{id:1,name:"Sample.Movie & Test",time:1,minutes:1}]})""")
+            expect(page.locator("#cleanupRule")).to_contain_text("60 seconds")
             notice = page.locator("#removals article")
-            expect(notice).to_contain_text("60 min without sources")
+            expect(notice).to_contain_text("60 seconds without sources")
             expect(notice.locator("a")).to_have_attribute("href", "https://iptorrents.com/t?q=Sample%20Movie%20%26%20Test")
             notice.locator("button").click()
             expect(notice).to_have_count(0)
@@ -498,8 +499,9 @@ def test_cleanup(server, tmp_path):
     watcher.check(engine, 0)
     engine.cleanup_snapshot.assert_not_called()
     cleanup.enroll(info, str(tmp_path), "", now)
-    watcher.check(engine, 0)
-    watcher.check(engine, 30)
+    for t in range(0, 60, cleanup.POLL):
+        watcher.check(engine, t)
+    watcher.check(engine, 59)
     engine.action.assert_not_called()
     engine.cleanup_snapshot.side_effect = [{KEY: row}, {KEY: row}, {}]
     watcher.check(engine, 60)
@@ -532,8 +534,8 @@ def test_cleanup_protections(server, tmp_path, override):
     for t in (0, 30, 60):
         watcher.check(engine, t)
     engine.tracker_working.return_value = True
-    watcher.check(engine, 90)
-    watcher.check(engine, 120)
+    for t in range(90, 150, cleanup.POLL):
+        watcher.check(engine, t)
     engine.cleanup_snapshot.side_effect = [{KEY: row}, {KEY: dict(row, **override)}]
     watcher.check(engine, 150)
     engine.action.assert_not_called()

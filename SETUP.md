@@ -70,6 +70,8 @@ To uninstall, select a different default for both types first, then run `.\windo
 
 ## Optional approved devices on a private Windows LAN
 
+For automatic access across the configured home subnet, explicitly set `allow_subnet` to true alongside `enabled` and restart the dashboard. This includes guest devices with full transfer and file deletion rights. The local proxy must replace incoming forwarding headers and allow only the intended subnet. Both HTTP and HTTPS home routes are supported. The server itself still requires `approve_server`. Set `allow_subnet` to false to restore individual approvals. Existing read-only API credentials retain their scope.
+
 This mode is off by default. Use it only on a trusted, directly connected private IPv4 LAN. Everyone sharing a recognized network adapter can control transfers, including in a private window. An adapter address can be spoofed. HTTP does not encrypt keys or traffic. Avoid shared gateways, proxy ARP, routed networks, port forwarding and tunnels. Use separate authenticated access on untrusted networks.
 
 Copy [device-access.example.json](device-access.example.json) to %LOCALAPPDATA%\Downlink\device-access.json (or DOWNLINK_HOME). Set server_interface to the Windows LAN IPv4 address with its network prefix and gateway to the router IPv4 address. Set enabled to true. Set approve_server to true only to allow automatic write access on the dashboard computer. Restart the dashboard after edits. Missing or invalid configuration disables automatic access. Keep Uvicorn on 127.0.0.1 with --no-proxy-headers. Use one local Caddy hop on the two supported HTTP hostnames with default forwarding headers, no trusted upstream proxies and a LAN-only client restriction. Direct port access still requires a key.

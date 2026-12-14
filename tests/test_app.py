@@ -454,6 +454,22 @@ def test_approved_network(server, monkeypatch, tmp_path):
                                          "headers": [(k.encode(), v.encode()) for k, v in fields.items()]}))
     assert identify("127.0.0.1") == identify("10.1.2.3") == "server"
     assert identify("10.1.2.8") and not identify("10.1.2.9")
+    with monkeypatch.context() as lan:
+        config = json.loads(settings.read_text())
+        config["allow_subnet"] = True
+        settings.write_text(json.dumps(config))
+        lan.setattr(devices, "network", devices.load(settings))
+        assert devices.approved(identify("10.1.2.9"))
+        assert identify("10.1.2.9") == "lan"
+        for ip in ("10.1.3.9", "10.1.2.1", "10.1.2.0", "10.1.2.255", "8.8.8.8", "10.1.2.9, 127.0.0.1"):
+            assert identify(ip) is None
+        assert identify("10.1.2.9", origin="http://other.invalid") is None
+        assert identify("10.1.2.9", host="10.1.2.9") is None
+        lan.setattr(devices, "identify", lambda request: "lan")
+        with TestClient(app.app, headers={"X-Downlink-Device": "lan"}) as browser:
+            assert browser.get("/api/v1/health").json()["lan"]
+            assert browser.get("/api/v1/devices").status_code == 403
+            assert browser.post("/api/v1/preview", data={"magnet": MAGNET}).is_success
     assert not identify("127.0.0.1", host="10.1.2.8")
     assert not identify("127.0.0.1", origin="http://untrusted.invalid")
     for ip in ("", "10.1.2.1", "10.1.2.8, 127.0.0.1", "8.8.8.8"):

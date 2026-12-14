@@ -43,7 +43,8 @@ function warn(msg='') {
   $('notice').textContent=msg
 }
 async function api(path,body,stream=false) {
-  const res=await fetch('/api/v1/'+path,{headers:key?{Authorization:'Bearer '+key}:{'X-Downlink-Device':'1'},method:body?'POST':'GET',body})
+  const headers=key?{Authorization:'Bearer '+key}:{'X-Downlink-Device':localStorage.manualLogin?'lan':'1'}
+  const res=await fetch('/api/v1/'+path,{headers,method:body?'POST':'GET',body})
   if(res.status===401 && key){
     if(localStorage.keyToken===key)delete localStorage.keyToken
     if(sessionStorage.keyToken===key)delete sessionStorage.keyToken
@@ -101,7 +102,7 @@ $('unlock').onsubmit=e=>{
 async function connect(initial=false){
   try {
     let info=await api('health')
-    if(key && info.scope==='write' && info.approval && !localStorage.manualLogin){
+    if(key && info.scope==='write' && info.approval){
       const saved=key
       key=''
       try{
@@ -121,7 +122,9 @@ async function connect(initial=false){
     $('shell').hidden=false
     $('scope').textContent=write?'Read and write access':'Read-only access'
     if(info.device)$('scope').textContent=info.server?'Automatic access on this server':'Automatic access on this approved device'
-    $('devices').hidden=!write || !info.approval
+    if(info.lan)$('scope').textContent='Home network access · All devices on this subnet can manage transfers and delete files.'
+    $('logout').hidden=info.lan
+    $('devices').hidden=info.lan || !write || !info.approval
     $('approveDevice').hidden=info.device
     $('forgetDevice').hidden=!info.device || info.server
     $('add').hidden=!write
@@ -131,7 +134,7 @@ async function connect(initial=false){
     setInterval(refreshStorage,30000)
     listen()
   } catch(e){
-    if(initial && key && e.status===401 && !localStorage.manualLogin){
+    if(initial && key && e.status===401){
       key=''
       return connect(true)
     }
@@ -583,8 +586,4 @@ $('retryDevice').onclick=()=>{
   key=''
   connect()
 }
-if(key || !localStorage.manualLogin)connect(true)
-else {
-  $('retryDevice').hidden=false
-  $('login').hidden=false
-}
+connect(true)

@@ -2,5 +2,6 @@
   "enabled": false,
   "server_interface": "192.168.50.10/24",
   "gateway": "192.168.50.1",
-  "approve_server": false
+  "approve_server": false,
+  "allow_subnet": false
 }

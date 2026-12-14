@@ -9,11 +9,9 @@
 <h1>Connect to your server</h1>
 <label>Downlink access key<input type="password" id="secret" autocomplete="current-password" required></label>
 <label><input type="checkbox" id="remember"> Trust this browser</label>
-<p class="muted">To approve this device across browsers, connect with a write key and open Settings.</p>
 <button class="primary">Connect</button>
 <button id="retryDevice" type="button" hidden>Use approved device</button>
 <p role="alert" id="loginError"></p>
-<details><summary>First time here?</summary>On the server, run <code>python manage.py issue desktop --write</code> in the project environment. Paste the key above.</details>
 </form></section>
 <div id="shell" hidden>
 <aside><div class="brand"><img src="/logo.svg" alt="">Downlink</div>

@@ -31,7 +31,7 @@ function login() {
 }
 async function request(route, body) {
   const result = await fetch('/api/v1/' + route, {
-    headers: token ? {Authorization: 'Bearer ' + token} : {'X-Downlink-Device':'1'},
+    headers: token ? {Authorization: 'Bearer ' + token} : {'X-Downlink-Device':localStorage.manualLogin?'lan':'1'},
     method: body ? 'POST' : 'GET', body,
     signal: route === 'events' ? undefined : AbortSignal.timeout(15000)
   })
@@ -39,7 +39,7 @@ async function request(route, body) {
     if (localStorage.keyToken === token) delete localStorage.keyToken
     if (sessionStorage.keyToken === token) delete sessionStorage.keyToken
     token = ''
-    if (route === 'health' && !localStorage.manualLogin) return request(route)
+    if (route === 'health') return request(route)
   }
   if (result.status === 401 && !token) login()
   if (!result.ok) throw Error((await result.json()).detail || 'Request failed.')
@@ -173,5 +173,4 @@ document.ondrop = event => {
 window.addEventListener('storage', event => {
   if (event.key === 'keyToken') location.reload()
 })
-if (token || !localStorage.manualLogin) connect()
-else login()
+connect()

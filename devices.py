@@ -17,6 +17,7 @@ class Network:
     interface: ipaddress.IPv4Interface
     gateway: ipaddress.IPv4Address
     approve_server: bool
+    allow_subnet: bool = False
 
 
 def load(path):
@@ -31,7 +32,8 @@ def load(path):
             return None
         if gateway not in interface.network or gateway == interface.ip:
             return None
-        return Network(interface, gateway, data.get("approve_server") is True)
+        return Network(interface, gateway, data.get("approve_server") is True,
+                       data.get("allow_subnet") is True)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return None
 
@@ -63,13 +65,15 @@ def identify(request):
     host = h.get("host", "")
     if host not in ("downlink", "downlink.home.arpa"):
         return None
-    if h.get("origin", "http://" + host) != "http://" + host:
+    scheme = h.get("x-forwarded-proto")
+    if scheme not in ("http", "https") or h.get("x-forwarded-host") != host:
+        return None
+    origin = scheme + "://" + host
+    if h.get("origin", origin) != origin:
         return None
     if h.get("sec-fetch-site", "same-origin") != "same-origin":
         return None
     # Uvicorn runs with --no-proxy-headers. Require the single hop from Caddy.
-    if h.get("x-forwarded-proto") != "http" or h.get("x-forwarded-host") != host:
-        return None
     forwarded = h.getlist("x-forwarded-for")
     if len(forwarded) != 1:
         return None
@@ -78,10 +82,14 @@ def identify(request):
     except ValueError:
         return None
     if ip in (ipaddress.IPv4Address("127.0.0.1"), network.interface.ip):
+        if network.allow_subnet and network.approve_server:
+            return "lan"
         return "server" if network.approve_server else None
     subnet = network.interface.network
     if ip not in subnet or ip in (subnet.network_address, subnet.broadcast_address, network.gateway):
         return None
+    if network.allow_subnet:
+        return "lan"
     mac = adapter(ip, network.interface.ip)
     if not mac:
         return None
@@ -96,12 +104,12 @@ def query(sql, args=()):
 
 
 def approved(identity):
-    return identity == "server" or bool(identity and query(
+    return identity in ("server", "lan") or bool(identity and query(
         "SELECT 1 FROM devices JOIN keys ON owner=digest WHERE adapter=? AND scope='write'", (identity,)))
 
 
 def enroll(identity, key, label):
-    if not identity or identity == "server" or not key:
+    if not identity or identity in ("server", "lan") or not key:
         raise HTTPException(403, "Use a write key on a directly connected home device.")
     label = label.strip()
     if not 1 <= len(label) <= 48:

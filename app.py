@@ -32,10 +32,10 @@ bearer = HTTPBearer(auto_error=False)
 
 
 def authorize(request: Request, token: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
-    if (not token and "authorization" not in request.headers
-            and request.headers.get("x-downlink-device") == "1"):
+    mode = request.headers.get("x-downlink-device")
+    if not token and "authorization" not in request.headers and mode in ("1", "lan"):
         identity = devices.identify(request)
-        if devices.approved(identity):
+        if (mode == "1" or identity == "lan") and devices.approved(identity):
             request.state.scope = "write"
             request.state.device = identity
             return None
@@ -120,7 +120,7 @@ def audit(name, action):
 def health(request: Request):
     identity = getattr(request.state, "device", None)
     return dict(configured=bool(engine), scope=request.state.scope, device=bool(identity),
-                server=identity == "server", approval=bool(devices.network))
+                server=identity == "server", lan=identity == "lan", approval=bool(devices.network))
 
 
 @app.post("/api/v1/devices/approve")
@@ -151,7 +151,7 @@ def revoke_device(request: Request, device_id: int):
 @app.post("/api/v1/devices/forget")
 def forget_device(request: Request):
     identity = getattr(request.state, "device", None)
-    if not identity or identity == "server":
+    if not identity or identity in ("server", "lan"):
         raise HTTPException(403, "Only an approved LAN device can forget itself.")
     devices.query("DELETE FROM devices WHERE adapter=?", (identity,))
     return {"revoked": True}

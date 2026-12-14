@@ -6,8 +6,9 @@ All examples use the base /api/v1. Send Authorization: Bearer <key> on each requ
 | --- | --- | --- |
 | GET | /health | configured and scope. Use /transfers to check engine reachability. |
 | GET | /storage | Ordered array of label, free and total in bytes. Write keys also receive the configured folder path in `path`. The first entry is the default. Null space means unavailable. |
-| GET | /transfers | items, download, upload, downloaded and uploaded. Rates are bytes per second. |
+| GET | /transfers | items, download, upload, downloaded and uploaded. Rates are bytes per second. cleanup_minutes is zero when disabled. removals contains up to five notices with id, name, time and minutes. |
 | GET | /transfers/{id} | Transfer fields plus files with index, name, size, progress and priority. |
+| POST | /removals/{id}/dismiss | Dismiss an automatic removal notice. History is unchanged. |
 | GET | /history | Latest 500 Downlink actions with name, action and Unix time. |
 | GET | /events | Authenticated SSE. Each data event replaces the transfer snapshot or reports detail. |
 | POST | /preview | Multipart file or form magnet. Returns id, name, size and files. Magnet size is null. |

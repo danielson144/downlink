@@ -30,6 +30,7 @@
 <div><span id="disk">Storage</span></div>
 </section>
 <section id="queue">
+<div id="removals" aria-live="polite"></div>
 <div class="tools">
 <div id="filters" role="group" aria-label="Transfer views">
 <button data-filter="All">All <span></span></button>
@@ -51,6 +52,7 @@
 <section class="panel pad" id="settings" hidden><h2>Appearance</h2>
 <label>Accent<select id="accent"><option value="teal">Teal</option><option value="purple">Violet</option></select></label>
 <label><input type="checkbox" id="compact"> Compact transfer rows</label>
+<h2>Automatic cleanup</h2><p id="cleanupRule" class="muted"></p>
 <h2>Storage</h2><div id="locations"></div>
 <h2>Access</h2><p id="scope"></p>
 <button id="logout">Disconnect browser</button>

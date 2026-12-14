@@ -1,4 +1,5 @@
 import hashlib
+import time
 import json
 import os
 import socket
@@ -16,6 +17,7 @@ from torrentool.bencode import Bencode
 
 with tempfile.TemporaryDirectory() as isolated_home, patch.dict(os.environ, DOWNLINK_HOME=isolated_home):
     import app
+    import cleanup
     import devices
     import manage
 from engine import QBittorrent
@@ -261,6 +263,12 @@ def test_browser(server, monkeypatch):
                     expect(page.locator("#sourceFields")).to_be_visible()
                     expect(page.locator("#start")).to_be_disabled()
                     page.click("#close")
+            page.evaluate("""showRemovals({removals:[{id:1,name:"Sample.Movie & Test",time:1,minutes:60}]})""")
+            notice = page.locator("#removals article")
+            expect(notice).to_contain_text("60 min without sources")
+            expect(notice.locator("a")).to_have_attribute("href", "https://iptorrents.com/t?q=Sample%20Movie%20%26%20Test")
+            notice.locator("button").click()
+            expect(notice).to_have_count(0)
             page.click("[data-filter=Downloading] svg")
             expect(page.locator(".row")).to_have_count(1)
             page.click("#findTransfers")
@@ -473,3 +481,82 @@ def test_approved_network(server, monkeypatch, tmp_path):
     devices.enroll(device, token, "Phone")
     manage.query("DELETE FROM keys WHERE name='tests'")
     assert client.get(health).status_code == 401
+
+
+def test_cleanup(server, tmp_path):
+    from unittest.mock import Mock
+    client, _, _ = server
+    engine = Mock()
+    now = int(time.time())
+    info = dict(id=KEY, name="New.iso")
+    row = dict(state="stalledDL", downloaded=0, completed=0, progress=0, dlspeed=0, num_seeds=0,
+               num_leechs=0, name=info["name"], added_on=now, save_path=str(tmp_path),
+               content_path=str(tmp_path / info["name"]))
+    engine.tracker_working.return_value = True
+    engine.cleanup_snapshot.return_value = {KEY: row}
+    watcher = cleanup.Watcher(1)
+    watcher.check(engine, 0)
+    engine.cleanup_snapshot.assert_not_called()
+    cleanup.enroll(info, str(tmp_path), "", now)
+    watcher.check(engine, 0)
+    watcher.check(engine, 30)
+    engine.action.assert_not_called()
+    engine.cleanup_snapshot.side_effect = [{KEY: row}, {KEY: row}, {}]
+    watcher.check(engine, 60)
+    engine.action.assert_called_once_with(KEY, "delete")
+    alert = client.get("/api/v1/transfers").json()["removals"][0]
+    assert alert["name"] == info["name"]
+    assert client.post(f"/api/v1/removals/{alert['id']}/dismiss").is_success
+    assert not client.get("/api/v1/transfers").json()["removals"]
+    assert "Auto-removed" in client.get("/api/v1/history").json()[0]["action"]
+
+
+@pytest.mark.parametrize("override", [
+    {"state": "stoppedDL"}, {"state": "queuedDL"}, {"state": "checkingDL"},
+    {"state": "uploading"}, {"num_seeds": 1}, {"num_leechs": 1}, {"downloaded": 1},
+    {"progress": .1}, {"completed": 100}, {"dlspeed": 1}, {"added_on": 1},
+    {"content_path": "other"}, {"state": "error"},
+])
+def test_cleanup_protections(server, tmp_path, override):
+    from unittest.mock import Mock
+    now = int(time.time())
+    info = dict(id=KEY, name="New.iso")
+    cleanup.enroll(info, str(tmp_path), "", now)
+    row = dict(state="stalledDL", downloaded=0, completed=0, progress=0, dlspeed=0, num_seeds=0,
+               num_leechs=0, name=info["name"], added_on=now, save_path=str(tmp_path),
+               content_path=str(tmp_path / info["name"]))
+    engine = Mock()
+    engine.cleanup_snapshot.return_value = {KEY: row}
+    watcher = cleanup.Watcher(1)
+    engine.tracker_working.return_value = False
+    for t in (0, 30, 60):
+        watcher.check(engine, t)
+    engine.tracker_working.return_value = True
+    watcher.check(engine, 90)
+    watcher.check(engine, 120)
+    engine.cleanup_snapshot.side_effect = [{KEY: row}, {KEY: dict(row, **override)}]
+    watcher.check(engine, 150)
+    engine.action.assert_not_called()
+
+
+def test_cleanup_settings(tmp_path):
+    path = tmp_path / "cleanup.json"
+    assert cleanup.load_minutes(path) == 0
+    for value in (0, -1, True, "5", 10081):
+        path.write_text(json.dumps(dict(enabled=True, minutes_without_sources=value)))
+        assert cleanup.load_minutes(path) == 0
+    path.write_text(json.dumps(dict(enabled=True, minutes_without_sources=60)))
+    assert cleanup.load_minutes(path) == 60
+    (tmp_path / "existing").touch()
+    assert not cleanup.new_target(tmp_path, {"name": "existing"}, "")
+
+
+def test_cleanup_enrollment(server, monkeypatch):
+    client, _, _ = server
+    monkeypatch.setattr(app, "cleanup_minutes", 60)
+    files = {"file": ("sample.torrent", torrent())}
+    response = client.post("/api/v1/transfers", data={"destination": "Local"}, files=files)
+    key = response.json()["id"]
+    assert manage.query("SELECT hash FROM unstarted") == [{"hash": key}]
+    assert client.post("/api/v1/transfers/" + key + "/actions/pause").is_success
+    assert not manage.query("SELECT hash FROM unstarted")

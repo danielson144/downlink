@@ -40,6 +40,17 @@ class QBittorrent:
                 raise HTTPException(503, "Engine unavailable. Check the local WebUI port and status.") from None
             raise HTTPException(503, "WebUI access denied.")
 
+    def cleanup_snapshot(self):
+        # Retain only the fields needed for a deletion decision, never tracker URLs.
+        fields = ("name", "state", "downloaded", "completed", "progress", "dlspeed",
+                  "num_seeds", "num_leechs", "added_on", "save_path", "content_path")
+        return {t["hash"]: {field: t.get(field) for field in fields}
+                for t in self.request("torrents/info")}
+
+    def tracker_working(self, key):
+        return any(t.get("status") == 2 and t.get("url", "").startswith(("http://", "https://", "udp://"))
+                   for t in self.request("torrents/trackers?hash=" + key))
+
     def transfers(self):
         return [normalize(row) for row in self.request("torrents/info")]
 

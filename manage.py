@@ -17,6 +17,11 @@ def query(sql, values=()):
     with closing(sqlite3.connect(HOME / "state.sqlite")) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS keys(name TEXT PRIMARY KEY, digest TEXT UNIQUE, scope TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS history(time INTEGER, name TEXT, action TEXT)")
+        db.execute("""CREATE TABLE IF NOT EXISTS unstarted(
+            hash TEXT PRIMARY KEY, name TEXT, folder TEXT, submitted INTEGER,
+            added INTEGER, magnet INTEGER, deleting INTEGER DEFAULT 0)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS removals(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, time INTEGER, minutes INTEGER)""")
         db.row_factory = sqlite3.Row
         return [dict(row) for row in db.execute(sql, values)]
 

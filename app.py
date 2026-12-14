@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager, suppress
 import json
 import secrets
 import shutil
@@ -14,6 +15,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import cleanup
 import devices
 import manage
 from engine import QBittorrent
@@ -51,7 +53,24 @@ def authorize(request: Request, token: Annotated[HTTPAuthorizationCredentials | 
     return token.credentials
 
 
-app = FastAPI(title="Downlink", version="1.0", dependencies=[Depends(authorize)],
+cleanup_minutes = cleanup.load_minutes(manage.HOME / "cleanup.json")
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    task = None
+    if cleanup_minutes:
+        task = asyncio.create_task(cleanup.Watcher(cleanup_minutes).run(engine, submit_lock))
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+
+app = FastAPI(lifespan=lifespan, title="Downlink", version="1.0", dependencies=[Depends(authorize)],
               docs_url=None, redoc_url=None, openapi_url="/api/v1/openapi.json")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "downlink", "downlink.home.arpa", "testserver"])
 
@@ -158,7 +177,14 @@ def transfers():
     items = adapter.transfers()
     for row in items:
         row.update(adapter.sources(row))
-    return dict(items=items, **adapter.speeds())
+    notices = manage.query("SELECT * FROM removals ORDER BY id DESC LIMIT 5")
+    return dict(items=items, removals=notices, cleanup_minutes=cleanup_minutes, **adapter.speeds())
+
+
+@app.post("/api/v1/removals/{notice_id}/dismiss")
+def dismiss(notice_id: int):
+    manage.query("DELETE FROM removals WHERE id=?", (notice_id,))
+    return {"dismissed": True}
 
 
 def lookup(key):
@@ -247,7 +273,12 @@ def add(destination: str = Form(), paused: bool = Form(False), source=Depends(pr
                 if ticket not in launches:
                     raise HTTPException(410, "Review expired. Open the file or link again.")
                 del launches[ticket]
-        engine.submit(destinations[destination], magnet, content, paused)
+        folder = destinations[destination]
+        watch = cleanup_minutes and cleanup.new_target(folder, info, magnet)
+        submitted = int(time.time())
+        engine.submit(folder, magnet, content, paused)
+        if watch:
+            cleanup.enroll(info, folder, magnet, submitted)
         pending[key] = now + 30
         audit(info["name"], "Submitted paused" if paused else "Submitted")
         return {"id": key}
@@ -259,11 +290,14 @@ def act(key: str, action: Literal["pause", "resume", "recheck", "remove", "delet
         raise HTTPException(409, "Confirm deletion of the torrent and downloaded files.")
     if action == "remove" and not confirm:
         raise HTTPException(409, "Confirm removal. Files will be kept.")
-    row = lookup(key)
-    engine.action(key, action)
-    if action in ("remove", "delete"):
-        with submit_lock:
+    with submit_lock:
+        row = lookup(key)
+        engine.action(key, action)
+        if action in ("remove", "delete"):
             pending.pop(key, None)
+            cleanup.forget(key)
+        elif action in ("pause", "recheck"):
+            cleanup.forget(key)
     audit(row["name"], "Requested torrent and file deletion" if action == "delete" else action)
     return {"id": key}
 

@@ -120,6 +120,11 @@ progress::-moz-progress-bar{background:var(--accent)}
 .line>:last-child{text-align:right}
 .line select{flex:none}
 #notice,#problem,#loginError{color:#ffbf99;overflow-wrap:anywhere}
+#removals article{display:flex;justify-content:space-between;align-items:start;gap:8px;padding:12px 14px 5px;margin:10px 0;background:#211d19;border-left:3px solid #efb274;border-radius:5px;overflow-wrap:anywhere}
+#removals small{display:block;color:#ffd19c;margin-top:3px}
+#removals a,#log a{display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-size:14px;min-height:42px;text-decoration:none}
+#removals button{border:0;background:none;min-height:42px;padding:10px}
+#removals svg,#log a svg{width:17px;height:17px}
 #notice{background:#302219;border:1px solid #644830;padding:12px 15px;margin:12px 0;border-radius:6px}
 p:not(:empty){margin:10px 0}
 #settings{max-width:650px}

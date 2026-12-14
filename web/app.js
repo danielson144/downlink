@@ -185,7 +185,28 @@ function syncAddButton(){
     launchpadFile=undefined
   }
 }
+function searchLink(name){
+  const title=name.replace(/[._]+/g,' ').trim()
+  const query=title.split(/\s+(?=(?:2160p|1080[pi]|720p|480p|UHD|BluRay|WEB[- ]?DL|WEBRip|REPACK)\b)/i)[0]
+  return '<a target="_blank" rel="noopener noreferrer" href="https://iptorrents.com/t?q='+encodeURIComponent(query)+'">'+icon('search')+'Search IPTorrents</a>'
+}
+function showRemovals(data){
+  const box=$('removals')
+  const html=data.removals.map(r=>'<article><div><strong>'+esc(r.name)+'</strong><small>Removed after '+Number(r.minutes)+
+    ' min without sources</small>'+searchLink(r.name)+'</div>'+
+    (write?'<button aria-label="Dismiss removal" data-dismiss="'+Number(r.id)+'">'+icon('close')+'</button>':'')+'</article>').join('')
+  if(box.innerHTML!==html)box.innerHTML=html
+  $('cleanupRule').textContent=data.cleanup_minutes?
+    'New torrents with no downloaded data are removed after '+data.cleanup_minutes+' minutes without connected sources.':'Off'
+}
+$('removals').onclick=async e=>{
+  const button=e.target.closest('button[data-dismiss]')
+  if(!button)return
+  try{await api('removals/'+button.dataset.dismiss+'/dismiss',{});button.closest('article').remove()}
+  catch(err){warn(err.message)}
+}
 function update(data){
+  if(data.removals)showRemovals(data)
   online=!data.detail
   $('status').textContent=online?'Connected':'Engine offline'
   $('status').classList.toggle('live',online)
@@ -382,7 +403,7 @@ $('sort').value=localStorage.order||'added'
 $('sort').onchange=()=>{localStorage.order=$('sort').value;render()}
 $('search').oninput=render
 function showHistory(){
-  $('log').innerHTML=historyRows.filter(r=>r.name.toLowerCase().includes($('find').value.toLowerCase())).map(r=>line(r.name,r.action+' · '+new Date(r.time*1000).toLocaleString())).join('')||'<p>No matching actions.</p>'
+  $('log').innerHTML=historyRows.filter(r=>r.name.toLowerCase().includes($('find').value.toLowerCase())).map(r=>line(r.name,r.action+' · '+new Date(r.time*1000).toLocaleString())+(r.action.startsWith('Auto-removed')?searchLink(r.name):'')).join('')||'<p>No matching actions.</p>'
 }
 $('find').oninput=showHistory
 document.querySelectorAll('nav button').forEach(btn=>btn.onclick=async()=>{

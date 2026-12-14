@@ -94,8 +94,12 @@ async function watch(id) {
     await new Promise(resolve => setTimeout(resolve, 4000))
   }
 }
-async function connect() {
+async function connect(initial = false) {
   try {
+    if (initial && token) {
+      const probe = await fetch('/api/v1/health', { headers: { 'X-Downlink-Device': 'lan' } })
+      if (probe.ok && (await probe.json()).lan) token = ''
+    }
     const info = await (await request('health')).json()
     writable = info.scope === 'write'
     const drives = await (await request('storage')).json()
@@ -117,6 +121,11 @@ async function connect() {
     else if (!el('destination').value) message('Select an available destination.', true)
     watch(++generation)
   } catch (error) {
+    if (initial && el('login').hidden) {
+      connection('Reconnecting…')
+      setTimeout(() => connect(true), 4000)
+      return
+    }
     login()
     message(error.message, true)
   }
@@ -173,4 +182,4 @@ document.ondrop = event => {
 window.addEventListener('storage', event => {
   if (event.key === 'keyToken') location.reload()
 })
-connect()
+connect(true)

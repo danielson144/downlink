@@ -101,6 +101,10 @@ $('unlock').onsubmit=e=>{
 }
 async function connect(initial=false){
   try {
+    if(initial && key){
+      const probe=await fetch('/api/v1/health',{headers:{'X-Downlink-Device':'lan'}})
+      if(probe.ok && (await probe.json()).lan)key=''
+    }
     let info=await api('health')
     if(key && info.scope==='write' && info.approval){
       const saved=key
@@ -137,6 +141,11 @@ async function connect(initial=false){
     if(initial && key && e.status===401){
       key=''
       return connect(true)
+    }
+    if(initial && e.status!==401 && e.status!==403){
+      $('offlineLogin').hidden=false
+      setTimeout(()=>{ $('offlineLogin').hidden=true; connect(true) },4000)
+      return
     }
     $('login').hidden=false
     $('retryDevice').hidden=!localStorage.manualLogin && e.status===401

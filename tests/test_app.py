@@ -602,3 +602,26 @@ def test_cleanup_enrollment(server, monkeypatch):
     assert manage.query("SELECT hash FROM unstarted") == [{"hash": key}]
     assert client.post("/api/v1/transfers/" + key + "/actions/pause").is_success
     assert not manage.query("SELECT hash FROM unstarted")
+
+
+def test_private_trace(server, tmp_path):
+    import diagnostics as diag
+    client, _, token = server
+    response = client.post("/api/v1/transfers", data={"destination": "Local"},
+                           files={"file": ("private.torrent", torrent("sensitive.iso"))},
+                           headers={"X-Downlink-UI": "script"})
+    assert response.status_code == 202
+    job = response.json()["id"]
+    client.get("/api/v1/transfers")
+    client.get("/api/v1/transfers/private?secret=private")
+    client.get("/api/v1/health", headers={"Authorization": "Bearer private"})
+    diag.close()
+    root = tmp_path / "diagnostics"
+    rows = list(diag.records(root))
+    events = [r["event"] for r in rows if r.get("trace") == response.headers["x-request-id"]]
+    assert {"http.start", "auth.key", "storage.check", "transfer.preview", "engine.start",
+            "transfer.accepted", "http.end", "ui.script"} <= set(events)
+    assert len({r["job"] for r in rows if "job" in r}) == 1
+    raw = (root / "events-0.jsonl").read_text()
+    for secret in (token, job, "private", "sensitive.iso", "passkey", str(tmp_path)):
+        assert secret not in raw

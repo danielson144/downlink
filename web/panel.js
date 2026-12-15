@@ -1,4 +1,7 @@
 'use strict'
+let uiFault = ''
+window.addEventListener('error', () => { uiFault = 'script' })
+window.addEventListener('unhandledrejection', () => { uiFault = 'promise' })
 const el = id => document.getElementById(id)
 let token = localStorage.keyToken || sessionStorage.keyToken
 let online = false, busy = false, writable = false
@@ -30,11 +33,14 @@ function login() {
   connection('Sign in')
 }
 async function request(route, body) {
+  const headers = token ? {Authorization: 'Bearer ' + token} : {'X-Downlink-Device':localStorage.manualLogin?'lan':'1'}
+  if (uiFault) headers['X-Downlink-UI'] = uiFault
   const result = await fetch('/api/v1/' + route, {
-    headers: token ? {Authorization: 'Bearer ' + token} : {'X-Downlink-Device':localStorage.manualLogin?'lan':'1'},
+    headers,
     method: body ? 'POST' : 'GET', body,
     signal: route === 'events' ? undefined : AbortSignal.timeout(15000)
   })
+  if (result.ok && uiFault === headers['X-Downlink-UI']) uiFault = uiFault === 'stream' ? 'recovered' : ''
   if (result.status === 401 && token) {
     if (localStorage.keyToken === token) delete localStorage.keyToken
     if (sessionStorage.keyToken === token) delete sessionStorage.keyToken
@@ -90,6 +96,7 @@ async function watch(id) {
       if (id !== generation) return message(error.message, true)
     }
     if (id !== generation) return
+    uiFault ||= 'stream'
     connection('Reconnecting…')
     await new Promise(resolve => setTimeout(resolve, 4000))
   }

@@ -1,5 +1,7 @@
 # Downlink
 
+For local troubleshooting, see [Diagnostics](DIAGNOSTICS.md). Run ` .\.venv\Scripts\python.exe diagnostics.py issues` from the server checkout to review recent failures.
+
 A self-hosted Windows transfer manager with a responsive web UI and an independent REST API. qBittorrent handles downloads and seeding. Downlink runs on loopback by default.
 
 ## First working release

@@ -3,6 +3,7 @@ from threading import Lock
 from time import monotonic
 
 import httpx
+import diagnostics as diag
 from fastapi import HTTPException
 
 
@@ -18,17 +19,39 @@ class QBittorrent:
         self.source_cache = {}
 
     def request(self, path, **kwargs):
+        if diag.active is None:
+            return self._request(path, **kwargs)
+        start = monotonic()
+        op = path.partition("?")[0].rsplit("/", 1)[-1]
+        if kwargs or diag.verbose():
+            diag.emit("engine.start", op=op)
+        try:
+            data = self._request(path, **kwargs)
+        except Exception as exc:
+            diag.emit("engine.failed", op=op, level="error", status=getattr(exc, "status_code", 0),
+                      ms=diag.elapsed(start), **diag.location(exc))
+            raise
+        ms = diag.elapsed(start)
+        event = "engine.write" if kwargs else "engine.end"
+        diag.emit("engine.slow" if ms >= 500 else event, op=op, ms=ms,
+                  level="warn" if ms >= 500 else "info")
+        return data
+
+    def _request(self, path, **kwargs):
         with self.lock:
             try:
                 for _ in range(2):
                     if not self.ready:
+                        diag.emit("engine.login")
                         login = self.client.post("auth/login", data=self.auth)
                         if login.status_code != 204 and not (login.status_code == 200 and login.text.strip() == "Ok."):
+                            diag.emit("engine.rejected", level="error", op="login", status=login.status_code)
                             raise HTTPException(503, "Check WebUI credentials and access settings.")
                         version = self.client.get("app/version").raise_for_status().text
                         if not version.strip().lstrip("v").startswith("5."):
                             raise HTTPException(503, "This adapter requires qBittorrent 5.x.")
                         self.ready = True
+                        diag.emit("engine.ready")
                     result = self.client.request("POST" if kwargs else "GET", path, **kwargs)
                     if result.status_code != 403:
                         result.raise_for_status()
@@ -36,7 +59,11 @@ class QBittorrent:
                             raise HTTPException(422, "The engine rejected this transfer.")
                         return None if kwargs else result.json()
                     self.ready = False
-            except (httpx.HTTPError, ValueError):
+                    diag.emit("engine.retry", level="warn", status=403, retry=_ + 1)
+            except (httpx.HTTPError, ValueError) as exc:
+                event = ("engine.timeout" if isinstance(exc, httpx.TimeoutException) else
+                         "engine.invalid" if isinstance(exc, ValueError) else "engine.network")
+                diag.emit(event, level="error", status=getattr(getattr(exc, "response", None), "status_code", 0))
                 raise HTTPException(503, "Engine unavailable. Check the local WebUI port and status.") from None
             raise HTTPException(503, "WebUI access denied.")
 
@@ -67,6 +94,7 @@ class QBittorrent:
                 sending = [p for p in result["peers"].values() if p["dl_speed"] > 0]
                 counts = dict(active_peers=len(sending), active_seeds=sum(p["progress"] == 1 for p in sending))
             except (HTTPException, KeyError, TypeError, AttributeError):
+                diag.emit("engine.peers_unavailable", job=key, level="warn")
                 # Missing peer telemetry must not take the transfer list offline.
                 counts = dict(active_peers=None, active_seeds=None)
             self.source_cache[key] = (monotonic() + 1.5, counts)

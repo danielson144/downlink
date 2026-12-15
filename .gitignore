@@ -9,5 +9,8 @@ __pycache__/
 *.log
 .local/
 config.json
+diagnostics.json
+diagnostics/
+*.jsonl
 playwright-report/
 test-results/

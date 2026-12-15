@@ -4,6 +4,8 @@ import json
 import os
 import secrets
 import sqlite3
+import time
+import diagnostics as diag
 from contextlib import closing
 from getpass import getpass
 from pathlib import Path
@@ -13,6 +15,19 @@ CONFIG = HOME / "config.json"
 
 
 def query(sql, values=()):
+    if diag.active is None:
+        return _query(sql, values)
+    start = time.monotonic()
+    try:
+        rows = _query(sql, values)
+    except Exception:
+        diag.emit("db.failed", level="error", ms=diag.elapsed(start))
+        raise
+    diag.emit("db.query", ms=diag.elapsed(start), rows=len(rows))
+    return rows
+
+
+def _query(sql, values):
     HOME.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(HOME / "state.sqlite")) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS keys(name TEXT PRIMARY KEY, digest TEXT UNIQUE, scope TEXT)")

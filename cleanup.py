@@ -2,11 +2,13 @@
 import asyncio
 import json
 import logging
+import secrets
 import os
 import time
 from pathlib import Path
 
 import manage
+import diagnostics as diag
 
 POLL = 3
 
@@ -32,6 +34,7 @@ def new_target(folder, info, magnet):
 def enroll(info, folder, magnet, submitted):
     manage.query("""INSERT OR REPLACE INTO unstarted(hash,name,folder,submitted,magnet)
                     VALUES(?,?,?,?,?)""", (info["id"], info["name"], folder, submitted, int(bool(magnet))))
+    diag.emit("cleanup.enroll", job=info["id"])
 
 
 def forget(key):
@@ -109,25 +112,38 @@ class Watcher:
                 if not row:
                     self.record(watch)
                 elif time.time() - watch["deleting"] > 120:
+                    diag.emit("cleanup.unconfirmed", job=key, level="warn")
                     forget(key)
                     manage.query("INSERT INTO history VALUES(?,?,?)",
                                  (int(time.time()), watch["name"], "Automatic removal unconfirmed. Review transfer."))
                 continue
             if not row:
                 if watch["added"] or time.time() - watch["submitted"] > 120:
+                    diag.emit("cleanup.changed", job=key)
                     forget(key)
                 continue
             if (not original(watch, row) or row["downloaded"] or row["completed"] or row["progress"]
                     or row["state"] in ("error", "missingFiles")):
+                if key in enrolled:
+                    diag.emit("cleanup.progress" if row["downloaded"] or row["completed"] or row["progress"]
+                              else "cleanup.changed", job=key)
                 forget(key)
                 continue
             if watch["added"] is None:
                 watch["added"] = row["added_on"]
                 manage.query("UPDATE unstarted SET added=? WHERE hash=?", (watch["added"], key))
             if not stalled(watch, row):
+                if (key, watch["added"]) in self.samples:
+                    diag.emit("cleanup.reset", job=key, active=int(bool(row["dlspeed"])))
+                elif diag.verbose():
+                    diag.emit("cleanup.skipped", job=key)
                 continue
+            if (key, watch["added"]) not in self.samples:
+                diag.emit("cleanup.start", job=key, recovered=int(bool(watch.get("recovered"))),
+                          minutes=self.minutes)
             start, last = self.samples.get((key, watch["added"]), (now, now))
             if now - last > POLL * 2:
+                diag.emit("cleanup.gap", job=key, level="warn", elapsed=int(now-last))
                 start = now
             if now - start < self.minutes * 60:
                 next_samples[key, watch["added"]] = (start, now)
@@ -135,6 +151,7 @@ class Watcher:
             # Recheck the exact engine instance immediately before a single-hash request.
             fresh = engine.cleanup_snapshot()
             if not stalled(watch, fresh.get(key)):
+                diag.emit("cleanup.changed", job=key)
                 continue
             if watch.get("recovered"):
                 action = "remove"
@@ -145,12 +162,14 @@ class Watcher:
             else:
                 action = "delete" if safe_target(watch, fresh) else "remove"
                 manage.query("UPDATE unstarted SET deleting=? WHERE hash=?", (int(time.time()), key))
+            diag.emit("cleanup." + action, job=key, elapsed=int(now-start))
             engine.action(key, action)
             if key not in engine.cleanup_snapshot():
                 self.record(watch)
         self.samples = next_samples
 
     def record(self, watch):
+        diag.emit("cleanup.confirmed", job=watch["hash"])
         when = int(time.time())
         manage.query("INSERT INTO removals(name,time,minutes) VALUES(?,?,?)",
                      (watch["name"], when, self.minutes))
@@ -160,12 +179,24 @@ class Watcher:
 
     async def run(self, engine, lock):
         def tick():
+            start = time.monotonic()
             with lock:
                 self.check(engine, time.monotonic())
+            diag.emit("cleanup.scan", ms=diag.elapsed(start), waiting=len(self.samples))
+        failed = False
         while True:
             await asyncio.sleep(POLL)
+            token = diag.trace.set(secrets.token_hex(8))
             try:
                 await asyncio.to_thread(tick)
-            except Exception:
+                if failed:
+                    diag.emit("cleanup.recovered")
+                    failed = False
+            except Exception as exc:
+                diag.emit("cleanup.failed", level="error", waiting=len(self.samples), retry=POLL,
+                          **diag.location(exc))
+                failed = True
                 self.samples.clear()
                 logging.warning("Downlink cleanup check interrupted. Restarting observation.")
+            finally:
+                diag.trace.reset(token)

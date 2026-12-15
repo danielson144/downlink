@@ -1,4 +1,8 @@
 'use strict'
+// Piggyback a fixed failure category on the next API call, never error text.
+let uiFault = ''
+window.addEventListener('error',()=>{uiFault='script'})
+window.addEventListener('unhandledrejection',()=>{uiFault='promise'})
 const $ = id => document.getElementById(id)
 const moveyUrl = ['downlink','downlink.home.arpa'].includes(location.hostname)
   ? location.origin.replace('://downlink','://movey')+'/' : ''
@@ -44,7 +48,9 @@ function warn(msg='') {
 }
 async function api(path,body,stream=false) {
   const headers=key?{Authorization:'Bearer '+key}:{'X-Downlink-Device':localStorage.manualLogin?'lan':'1'}
+  if(uiFault) headers['X-Downlink-UI']=uiFault
   const res=await fetch('/api/v1/'+path,{headers,method:body?'POST':'GET',body})
+  if(res.ok && uiFault===headers['X-Downlink-UI'])uiFault=uiFault==='stream'?'recovered':''
   if(res.status===401 && key){
     if(localStorage.keyToken===key)delete localStorage.keyToken
     if(sessionStorage.keyToken===key)delete sessionStorage.keyToken
@@ -248,6 +254,7 @@ async function listen(){
         for(const event of events) if(event.startsWith('data: ')) update(JSON.parse(event.slice(6)))
       }
     } catch {}
+    uiFault ||= 'stream'
     update({detail:'Connection interrupted. Reconnecting…'})
     await new Promise(resolve=>setTimeout(resolve,4000))
   }
